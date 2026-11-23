@@ -1,9 +1,27 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
 }
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+val customApiBaseUrl = (localProps.getProperty("TEQGASTOS_API_BASE_URL") ?: "").trim()
+val resolvedTeqGastosBaseUrl = when {
+    customApiBaseUrl.isBlank() -> "https://api.teqmed.cl/v1/"
+    customApiBaseUrl.endsWith("/") -> customApiBaseUrl
+    else -> "$customApiBaseUrl/"
+}
+val defaultUseMockBackend = customApiBaseUrl.isBlank()
 
 android {
     namespace = "cl.duoc.teqgastos"
@@ -17,6 +35,12 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // URLs base de APIs externas reales y backend REST corporativo TEQMED SPA (soporta túnel ngrok vía local.properties)
+        buildConfigField("String", "MINDICADOR_BASE_URL", "\"https://mindicador.cl/\"")
+        buildConfigField("String", "NOMINATIM_BASE_URL", "\"https://nominatim.openstreetmap.org/\"")
+        buildConfigField("String", "TEQGASTOS_API_BASE_URL", "\"$resolvedTeqGastosBaseUrl\"")
+        buildConfigField("Boolean", "DEFAULT_USE_MOCK_BACKEND", "$defaultUseMockBackend")
     }
 
     buildTypes {
@@ -40,6 +64,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -74,9 +99,17 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
 
+    // Capa de Red y Consumo de APIs REST (Retrofit 2 + OkHttp 4 + Kotlinx Serialization)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.kotlinx.serialization)
+    implementation(libs.okhttp)
+    implementation(libs.okhttp.logging.interceptor)
+
     // Testing y Herramientas de Debug
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
