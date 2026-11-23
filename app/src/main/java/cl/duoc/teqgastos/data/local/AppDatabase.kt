@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import cl.duoc.teqgastos.data.local.dao.TeqGastosDao
 import cl.duoc.teqgastos.data.local.entities.GastoEntity
+import cl.duoc.teqgastos.data.local.entities.IndicadorCacheEntity
 import cl.duoc.teqgastos.data.local.entities.RendicionEntity
 import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
 import kotlinx.coroutines.CoroutineScope
@@ -15,17 +16,18 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Base de datos local SQLite gestionada por Room para TeqGastos.
- * Implementa el patrón Singleton thread-safe y un RoomDatabase.Callback para poblar
- * datos semilla (3 usuarios por rol y 1 rendición de ejemplo) en la primera ejecución.
+ * Base de datos local SQLite gestionada por Room (v2) para TeqGastos.
+ * Implementa el patrón Singleton thread-safe, caché offline de indicadores económicos (`mindicador.cl`)
+ * y un RoomDatabase.Callback para poblar datos semilla en la primera ejecución.
  */
 @Database(
     entities = [
         UsuarioEntity::class,
         RendicionEntity::class,
-        GastoEntity::class
+        GastoEntity::class,
+        IndicadorCacheEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -109,7 +111,10 @@ abstract class AppDatabase : RoomDatabase() {
                     medioPago = RendicionEntity.MEDIO_FONDO_POR_RENDIR,
                     fechaCreacion = ahora - 36_000_000L,
                     montoTotalClp = 14990.0,
-                    estado = RendicionEntity.ESTADO_PENDIENTE_JEFATURA
+                    estado = RendicionEntity.ESTADO_PENDIENTE_JEFATURA,
+                    syncStatus = RendicionEntity.SYNC_SINCRONIZADO,
+                    remoteId = "SRV-SEED-001",
+                    ultimaSincronizacionMillis = ahora - 35_000_000L
                 )
             ).toInt()
             dao.insertarGasto(
@@ -123,8 +128,9 @@ abstract class AppDatabase : RoomDatabase() {
                     montoOriginal = 14990.0,
                     montoConvertidoClp = 14990.0,
                     fotoUri = "content://teqgastos/boletas/IMG_3841.jpg",
-                    latitud = -33.4489,
-                    longitud = -70.6693,
+                    latitud = -36.8270,
+                    longitud = -73.0503,
+                    direccionGps = "Av. Bernardo O'Higgins, Concepción",
                     origenTeqRuta = false
                 )
             )
@@ -139,7 +145,10 @@ abstract class AppDatabase : RoomDatabase() {
                     medioPago = RendicionEntity.MEDIO_TARJETA_CORPORATIVA,
                     fechaCreacion = ahora - 72_000_000L,
                     montoTotalClp = 58700.0,
-                    estado = RendicionEntity.ESTADO_PENDIENTE_JEFATURA
+                    estado = RendicionEntity.ESTADO_PENDIENTE_JEFATURA,
+                    syncStatus = RendicionEntity.SYNC_SINCRONIZADO,
+                    remoteId = "SRV-SEED-002",
+                    ultimaSincronizacionMillis = ahora - 71_000_000L
                 )
             ).toInt()
             dao.insertarGasto(
@@ -153,8 +162,9 @@ abstract class AppDatabase : RoomDatabase() {
                     montoOriginal = 58700.0,
                     montoConvertidoClp = 58700.0,
                     fotoUri = "content://teqgastos/boletas/IMG_3842.jpg",
-                    latitud = -33.4372,
-                    longitud = -70.6506,
+                    latitud = -36.7952,
+                    longitud = -73.0631,
+                    direccionGps = "Autopista Concepción - Talcahuano",
                     origenTeqRuta = false
                 )
             )
@@ -169,7 +179,10 @@ abstract class AppDatabase : RoomDatabase() {
                     medioPago = RendicionEntity.MEDIO_FONDO_POR_RENDIR,
                     fechaCreacion = ahora - 86_400_000L,
                     montoTotalClp = 65000.0,
-                    estado = RendicionEntity.ESTADO_PENDIENTE_JEFATURA
+                    estado = RendicionEntity.ESTADO_PENDIENTE_JEFATURA,
+                    syncStatus = RendicionEntity.SYNC_SINCRONIZADO,
+                    remoteId = "SRV-SEED-003",
+                    ultimaSincronizacionMillis = ahora - 85_000_000L
                 )
             ).toInt()
             dao.insertarGasto(
@@ -183,8 +196,9 @@ abstract class AppDatabase : RoomDatabase() {
                     montoOriginal = 65000.0,
                     montoConvertidoClp = 65000.0,
                     fotoUri = "content://teqgastos/boletas/IMG_3843.jpg",
-                    latitud = -33.4489,
-                    longitud = -70.6693,
+                    latitud = -36.8260,
+                    longitud = -73.0445,
+                    direccionGps = "Barros Arana, Concepción",
                     origenTeqRuta = false
                 )
             )
@@ -200,7 +214,10 @@ abstract class AppDatabase : RoomDatabase() {
                     fechaCreacion = ahora - 120_000_000L,
                     montoTotalClp = 18500.0,
                     estado = RendicionEntity.ESTADO_APROBADA,
-                    comentarioRevision = "Aprobado conforme a política de peajes TeqRuta"
+                    comentarioRevision = "Aprobado conforme a política de peajes TeqRuta",
+                    syncStatus = RendicionEntity.SYNC_SINCRONIZADO,
+                    remoteId = "SRV-SEED-004",
+                    ultimaSincronizacionMillis = ahora - 118_000_000L
                 )
             ).toInt()
             dao.insertarGasto(
@@ -214,8 +231,9 @@ abstract class AppDatabase : RoomDatabase() {
                     montoOriginal = 18500.0,
                     montoConvertidoClp = 18500.0,
                     fotoUri = "content://teqgastos/boletas/IMG_3844.jpg",
-                    latitud = -33.4489,
-                    longitud = -70.6693,
+                    latitud = -36.8270,
+                    longitud = -73.0503,
+                    direccionGps = "Ruta del Itata, Región del Biobío",
                     origenTeqRuta = true
                 )
             )

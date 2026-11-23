@@ -2,6 +2,7 @@ package cl.duoc.teqgastos.data.repository
 
 import cl.duoc.teqgastos.data.local.dao.TeqGastosDao
 import cl.duoc.teqgastos.data.local.entities.GastoEntity
+import cl.duoc.teqgastos.data.local.entities.IndicadorCacheEntity
 import cl.duoc.teqgastos.data.local.entities.RendicionEntity
 import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
 import kotlinx.coroutines.flow.Flow
@@ -17,6 +18,7 @@ class FakeTeqGastosDao : TeqGastosDao {
     val usuarios = mutableListOf<UsuarioEntity>()
     val rendicionesFlow = MutableStateFlow<List<RendicionEntity>>(emptyList())
     val gastosFlow = MutableStateFlow<List<GastoEntity>>(emptyList())
+    val indicadoresCacheFlow = MutableStateFlow<IndicadorCacheEntity?>(null)
 
     private var autoIncrementRendicionId = 1
     private var autoIncrementGastoId = 1
@@ -169,5 +171,48 @@ class FakeTeqGastosDao : TeqGastosDao {
                 g.folioBoleta.trim().lowercase() == folioLimpio &&
                 abs(g.montoOriginal - montoOriginal) < 0.01
         }
+    }
+
+    override fun obtenerIndicadoresCache(): Flow<IndicadorCacheEntity?> = indicadoresCacheFlow
+
+    override suspend fun obtenerIndicadoresCacheSync(): IndicadorCacheEntity? = indicadoresCacheFlow.value
+
+    override suspend fun guardarIndicadoresCache(indicador: IndicadorCacheEntity) {
+        indicadoresCacheFlow.value = indicador
+    }
+
+    override suspend fun actualizarEstadoSincronizacion(
+        rendicionId: Int,
+        syncStatus: String,
+        remoteId: String?,
+        ultimaSincronizacionMillis: Long
+    ) {
+        val currentList = rendicionesFlow.value.toMutableList()
+        val idx = currentList.indexOfFirst { it.id == rendicionId }
+        if (idx >= 0) {
+            val actual = currentList[idx]
+            currentList[idx] = actual.copy(
+                syncStatus = syncStatus,
+                remoteId = remoteId ?: actual.remoteId,
+                ultimaSincronizacionMillis = ultimaSincronizacionMillis
+            )
+            rendicionesFlow.value = currentList
+        }
+    }
+
+    override suspend fun obtenerRendicionesPorSyncEstados(syncEstados: List<String>): List<RendicionEntity> {
+        return rendicionesFlow.value
+            .filter { it.syncStatus in syncEstados }
+            .sortedBy { it.fechaCreacion }
+    }
+
+    override suspend fun obtenerRendicionPorIdSync(rendicionId: Int): RendicionEntity? {
+        return rendicionesFlow.value.find { it.id == rendicionId }
+    }
+
+    override suspend fun obtenerGastosPorRendicionSync(rendicionId: Int): List<GastoEntity> {
+        return gastosFlow.value
+            .filter { it.rendicionId == rendicionId }
+            .sortedByDescending { it.fechaGastoMillis }
     }
 }

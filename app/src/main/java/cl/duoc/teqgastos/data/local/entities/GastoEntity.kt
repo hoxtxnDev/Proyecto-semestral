@@ -39,6 +39,7 @@ data class GastoEntity(
     val fotoUri: String? = null,
     val latitud: Double? = null,
     val longitud: Double? = null,
+    val direccionGps: String? = null,
     val origenTeqRuta: Boolean = false
 ) {
     companion object {

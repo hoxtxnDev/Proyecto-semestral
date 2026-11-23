@@ -20,7 +20,10 @@ data class RendicionEntity(
     val montoTotalClp: Double = 0.0,
     val estado: String = ESTADO_BORRADOR,
     val comentarioRevision: String? = null,
-    val codigoPagoFinanzas: String? = null
+    val codigoPagoFinanzas: String? = null,
+    val syncStatus: String = SYNC_PENDIENTE,
+    val remoteId: String? = null,
+    val ultimaSincronizacionMillis: Long? = null
 ) {
     companion object {
         // Medios de Pago permitidos
@@ -35,5 +38,10 @@ data class RendicionEntity(
         const val ESTADO_OBSERVADA = "OBSERVADA"
         const val ESTADO_RECHAZADA = "RECHAZADA"
         const val ESTADO_PAGADA_ERP = "PAGADA_ERP"
+
+        // Estados de sincronización con API REST / ngrok
+        const val SYNC_SINCRONIZADO = "SINCRONIZADO"
+        const val SYNC_PENDIENTE = "PENDIENTE_SYNC"
+        const val SYNC_ERROR = "ERROR_SYNC"
     }
 }

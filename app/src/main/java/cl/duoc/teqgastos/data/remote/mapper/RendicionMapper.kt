@@ -39,7 +39,11 @@ object RendicionMapper {
         gastos = gastos.map { gastoEntityToDto(it) }
     )
 
-    fun rendicionDtoToEntity(dto: RendicionDto): RendicionEntity =
+    fun rendicionDtoToEntity(
+        dto: RendicionDto,
+        syncStatus: String = RendicionEntity.SYNC_SINCRONIZADO,
+        ahoraMillis: Long = System.currentTimeMillis()
+    ): RendicionEntity =
         RendicionEntity(
             id = dto.id,
             tecnicoId = dto.tecnicoId,
@@ -50,7 +54,10 @@ object RendicionMapper {
             montoTotalClp = dto.montoTotalClp,
             estado = dto.estado,
             comentarioRevision = dto.comentarioRevision,
-            codigoPagoFinanzas = dto.codigoPagoFinanzas
+            codigoPagoFinanzas = dto.codigoPagoFinanzas,
+            syncStatus = syncStatus,
+            remoteId = dto.remoteId ?: "SRV-REND-${dto.id}",
+            ultimaSincronizacionMillis = ahoraMillis
         )
 
     fun gastoEntityToDto(entity: GastoEntity): GastoDto =
@@ -67,6 +74,7 @@ object RendicionMapper {
             fotoUri = entity.fotoUri,
             latitud = entity.latitud,
             longitud = entity.longitud,
+            direccionGps = entity.direccionGps,
             origenTeqRuta = entity.origenTeqRuta
         )
 
@@ -84,6 +92,7 @@ object RendicionMapper {
             fotoUri = dto.fotoUri,
             latitud = dto.latitud,
             longitud = dto.longitud,
+            direccionGps = dto.direccionGps,
             origenTeqRuta = dto.origenTeqRuta
         )
 
@@ -107,6 +116,7 @@ object RendicionMapper {
             fotoUri = "content://cl.duoc.teqgastos.fileprovider/boletas_cache/teqruta_peaje_${dto.folioPeaje}.jpg",
             latitud = dto.latitud,
             longitud = dto.longitud,
+            direccionGps = dto.direccionGps ?: "${dto.origen} → ${dto.destino}",
             origenTeqRuta = true
         )
         val gastoCombustible = GastoEntity(
@@ -121,6 +131,7 @@ object RendicionMapper {
             fotoUri = "content://cl.duoc.teqgastos.fileprovider/boletas_cache/teqruta_combustible_${dto.folioCombustible}.jpg",
             latitud = dto.latitud,
             longitud = dto.longitud,
+            direccionGps = dto.direccionGps ?: "${dto.origen} → ${dto.destino}",
             origenTeqRuta = true
         )
         return listOf(gastoPeaje, gastoCombustible)

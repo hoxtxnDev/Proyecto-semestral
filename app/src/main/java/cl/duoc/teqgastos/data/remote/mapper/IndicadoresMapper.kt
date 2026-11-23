@@ -1,12 +1,13 @@
 package cl.duoc.teqgastos.data.remote.mapper
 
+import cl.duoc.teqgastos.data.local.entities.IndicadorCacheEntity
 import cl.duoc.teqgastos.data.remote.dto.MindicadorResponseDto
 import cl.duoc.teqgastos.domain.model.TasasCambio
 import cl.duoc.teqgastos.domain.validators.GastoValidator
 
 /**
- * Mapper desacoplado entre el DTO de `mindicador.cl` y el modelo de dominio [TasasCambio].
- * Valida rangos positivos para evitar corrupción de cálculos financieros si algún campo viene nulo o 0.
+ * Mapper desacoplado entre el DTO de `mindicador.cl`, la caché local Room [IndicadorCacheEntity]
+ * y el modelo de dominio [TasasCambio].
  */
 object IndicadoresMapper {
 
@@ -31,4 +32,27 @@ object IndicadoresMapper {
             esEnVivo = esEnVivo
         )
     }
+
+    fun toCacheEntity(tasas: TasasCambio): IndicadorCacheEntity =
+        IndicadorCacheEntity(
+            id = IndicadorCacheEntity.SINGLETON_ID,
+            valorUfClp = tasas.valorUfClp,
+            valorUsdClp = tasas.valorUsdClp,
+            fechaIndicadores = tasas.fechaIndicadores,
+            actualizadoEnMillis = tasas.actualizadoEnMillis,
+            fuente = tasas.fuente
+        )
+
+    fun fromCacheEntity(
+        entity: IndicadorCacheEntity,
+        esEnVivo: Boolean = true
+    ): TasasCambio =
+        TasasCambio(
+            valorUfClp = entity.valorUfClp,
+            valorUsdClp = entity.valorUsdClp,
+            fechaIndicadores = entity.fechaIndicadores,
+            actualizadoEnMillis = entity.actualizadoEnMillis,
+            fuente = entity.fuente,
+            esEnVivo = esEnVivo && entity.actualizadoEnMillis > 0L
+        )
 }

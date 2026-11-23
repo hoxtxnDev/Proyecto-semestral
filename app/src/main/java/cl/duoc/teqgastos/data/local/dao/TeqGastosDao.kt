@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import cl.duoc.teqgastos.data.local.entities.GastoEntity
+import cl.duoc.teqgastos.data.local.entities.IndicadorCacheEntity
 import cl.duoc.teqgastos.data.local.entities.RendicionEntity
 import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
 import kotlinx.coroutines.flow.Flow
@@ -147,4 +148,42 @@ interface TeqGastosDao {
         folioBoleta: String,
         montoOriginal: Double
     ): Boolean
+
+    // =========================================================================
+    // 5. CACHÉ OFFLINE DE INDICADORES (mindicador.cl) Y SINCRONIZACIÓN API REST
+    // =========================================================================
+
+    @Query("SELECT * FROM indicadores_cache WHERE id = 1 LIMIT 1")
+    fun obtenerIndicadoresCache(): Flow<IndicadorCacheEntity?>
+
+    @Query("SELECT * FROM indicadores_cache WHERE id = 1 LIMIT 1")
+    suspend fun obtenerIndicadoresCacheSync(): IndicadorCacheEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarIndicadoresCache(indicador: IndicadorCacheEntity)
+
+    @Query(
+        """
+        UPDATE rendiciones
+        SET syncStatus = :syncStatus,
+            remoteId = COALESCE(:remoteId, remoteId),
+            ultimaSincronizacionMillis = :ultimaSincronizacionMillis
+        WHERE id = :rendicionId
+        """
+    )
+    suspend fun actualizarEstadoSincronizacion(
+        rendicionId: Int,
+        syncStatus: String,
+        remoteId: String?,
+        ultimaSincronizacionMillis: Long
+    )
+
+    @Query("SELECT * FROM rendiciones WHERE syncStatus IN (:syncEstados) ORDER BY fechaCreacion ASC")
+    suspend fun obtenerRendicionesPorSyncEstados(syncEstados: List<String>): List<RendicionEntity>
+
+    @Query("SELECT * FROM rendiciones WHERE id = :rendicionId LIMIT 1")
+    suspend fun obtenerRendicionPorIdSync(rendicionId: Int): RendicionEntity?
+
+    @Query("SELECT * FROM gastos WHERE rendicionId = :rendicionId ORDER BY fechaGastoMillis DESC")
+    suspend fun obtenerGastosPorRendicionSync(rendicionId: Int): List<GastoEntity>
 }
