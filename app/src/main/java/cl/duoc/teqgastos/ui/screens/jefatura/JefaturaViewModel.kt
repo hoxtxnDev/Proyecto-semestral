@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import cl.duoc.teqgastos.data.local.entities.GastoEntity
 import cl.duoc.teqgastos.data.local.entities.RendicionEntity
+import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
+import cl.duoc.teqgastos.data.remote.core.ApiResult
 import cl.duoc.teqgastos.data.repository.TeqGastosRepository
 import cl.duoc.teqgastos.domain.validators.GastoValidator
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,7 +49,9 @@ data class ItemEvaluacionJefatura(
     val estado: String,
     val comentarioRevision: String?,
     val gastosAuditados: List<GastoAuditadoUi>,
-    val todosCumplenTope: Boolean
+    val todosCumplenTope: Boolean,
+    val syncStatus: String = RendicionEntity.SYNC_SINCRONIZADO,
+    val remoteId: String? = null
 )
 
 data class JefaturaUiState(
@@ -60,23 +64,37 @@ data class JefaturaUiState(
     val accionModal: AccionRevisionJefatura? = null,
     val comentarioModal: String = "",
     val comentarioError: String? = null,
-    val mensajeFeedback: String? = null
+    val mensajeFeedback: String? = null,
+    val sincronizandoApi: Boolean = false,
+    val isOnline: Boolean = true
 )
 
 /**
  * ViewModel para evaluación y resolución de rendiciones en Jefatura.
+ * Audita topes usando las tasas UF/USD activas y sincroniza resoluciones vía `PATCH /rendiciones/{id}/estado` (ngrok/Mock).
  */
 class JefaturaViewModel(
     private val repository: TeqGastosRepository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(JefaturaUiState())
+    private val _uiState = MutableStateFlow(
+        JefaturaUiState(isOnline = repository.isOnline.value)
+    )
     val uiState: StateFlow<JefaturaUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            repository.isOnline.collect { online ->
+                _uiState.update { it.copy(isOnline = online) }
+            }
+        }
+    }
 
     val itemsEvaluacion: StateFlow<List<ItemEvaluacionJefatura>> = combine(
         repository.obtenerTodasLasRendiciones(),
-        repository.obtenerTodosLosGastos()
-    ) { rendiciones, gastos ->
+        repository.obtenerTodosLosGastos(),
+        repository.tasasCambio
+    ) { rendiciones, gastos, tasas ->
         val gastosPorRendicion = gastos.groupBy { it.rendicionId }
         rendiciones.map { rendicion ->
             val listaGastos = gastosPorRendicion[rendicion.id].orEmpty()
@@ -84,7 +102,9 @@ class JefaturaViewModel(
                 val errorTope = GastoValidator.validarTopePorCategoria(
                     categoria = g.categoria,
                     montoOriginal = g.montoOriginal,
-                    moneda = g.moneda
+                    moneda = g.moneda,
+                    tasaUfClp = tasas.valorUfClp,
+                    tasaUsdClp = tasas.valorUsdClp
                 )
                 val topeMax = GastoValidator.obtenerTopeCategoriaClp(g.categoria) ?: 0.0
                 GastoAuditadoUi(
@@ -114,7 +134,9 @@ class JefaturaViewModel(
                 estado = rendicion.estado,
                 comentarioRevision = rendicion.comentarioRevision,
                 gastosAuditados = gastosAuditados,
-                todosCumplenTope = gastosAuditados.all { it.cumpleTope }
+                todosCumplenTope = gastosAuditados.all { it.cumpleTope },
+                syncStatus = rendicion.syncStatus,
+                remoteId = rendicion.remoteId
             )
         }
     }.stateIn(
@@ -122,6 +144,31 @@ class JefaturaViewModel(
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
     )
+
+    fun sincronizarConServidor() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(sincronizandoApi = true) }
+            val subidas = repository.sincronizarPendientesConServidor()
+            val bajadas = repository.descargarRendicionesDesdeServidor(rol = UsuarioEntity.ROL_JEFATURA)
+
+            val mensaje = when {
+                subidas is ApiResult.Success && bajadas is ApiResult.Success ->
+                    "Bandeja sincronizada con API: ${bajadas.data} rendición(es) recibida(s), ${subidas.data} actualizada(s)."
+                bajadas is ApiResult.Error ->
+                    "Operando en modo offline: ${bajadas.message}"
+                subidas is ApiResult.Error ->
+                    "Operando en modo offline: ${subidas.message}"
+                else -> "Sincronización finalizada."
+            }
+
+            _uiState.update {
+                it.copy(
+                    sincronizandoApi = false,
+                    mensajeFeedback = mensaje
+                )
+            }
+        }
+    }
 
     fun onSearchQueryChange(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
@@ -205,7 +252,7 @@ class JefaturaViewModel(
 
     /**
      * Valida obligatoriamente el comentario de observación/rechazo mediante `GastoValidator`
-     * antes de actualizar el estado en Room.
+     * antes de actualizar en Room y sincronizar con la API REST / ngrok.
      */
     fun confirmarAccionModal() {
         val actual = _uiState.value

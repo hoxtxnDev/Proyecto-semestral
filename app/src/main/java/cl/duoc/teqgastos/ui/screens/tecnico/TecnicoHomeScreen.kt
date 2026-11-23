@@ -33,6 +33,9 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.ExpandLess
@@ -42,6 +45,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -74,6 +78,7 @@ import cl.duoc.teqgastos.ui.components.TeqPrimaryButton
 import cl.duoc.teqgastos.ui.components.TeqReportesSection
 import cl.duoc.teqgastos.ui.components.ValidatedTextField
 import cl.duoc.teqgastos.ui.components.construirResumenCategorias
+import cl.duoc.teqgastos.ui.screens.api.ApiConfigViewModel
 import cl.duoc.teqgastos.ui.screens.jefatura.obtenerIconoYNombreCategoria
 import cl.duoc.teqgastos.ui.theme.TeqApproveBg
 import cl.duoc.teqgastos.ui.theme.TeqApproveText
@@ -104,7 +109,8 @@ fun TecnicoHomeScreen(
     viewModel: TecnicoViewModel,
     onNavigateToFormularioGasto: (rendicionId: Int?) -> Unit,
     onLogout: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    apiConfigViewModel: ApiConfigViewModel? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val rendiciones by viewModel.misRendiciones.collectAsStateWithLifecycle()
@@ -195,11 +201,100 @@ fun TecnicoHomeScreen(
                             nombreUsuario = "Carlos Muñoz",
                             rolUsuario = "TÉCNICO",
                             correoUsuario = "tecnico@teqmed.cl",
-                            onLogout = onLogout
+                            onLogout = onLogout,
+                            apiConfigViewModel = apiConfigViewModel
                         )
                     }
 
                     else -> {
+                        // =============================================================
+                        // 0. BARRA DE ESTADO API REST / NGROK Y SINCRONIZACIÓN
+                        // =============================================================
+                        val pendientesSync = rendiciones.count {
+                            it.syncStatus != RendicionEntity.SYNC_SINCRONIZADO
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color.White,
+                            border = BorderStroke(1.dp, TeqCardBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = if (uiState.isOnline) Icons.Default.CloudDone else Icons.Default.CloudOff,
+                                        contentDescription = null,
+                                        tint = if (uiState.isOnline) TeqApproveText else TeqObserveText,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column {
+                                        Text(
+                                            text = if (pendientesSync == 0) {
+                                                "Sincronizado · UF ${GastoValidator.formatearClp(uiState.tasaUfClp)}"
+                                            } else {
+                                                "$pendientesSync rendición(es) pendiente(s) de sync"
+                                            },
+                                            color = TeqNavy,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Text(
+                                            text = if (uiState.tasasEnVivo) {
+                                                "API mindicador.cl activa · USD ${GastoValidator.formatearClp(uiState.tasaUsdClp)}"
+                                            } else {
+                                                "Offline-First activo · Caché local Room"
+                                            },
+                                            color = TeqMutedText,
+                                            fontSize = 9.sp
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    onClick = { viewModel.sincronizarConServidor() },
+                                    shape = RoundedCornerShape(9.dp),
+                                    color = TeqTealSoft
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (uiState.sincronizandoApi) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(12.dp),
+                                                strokeWidth = 2.dp,
+                                                color = TeqTealDark
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Default.CloudSync,
+                                                contentDescription = "Sincronizar API",
+                                                tint = TeqTealDark,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "Sync API",
+                                            color = TeqTealDark,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         // =============================================================
                         // 1. BANNER DE FEEDBACK REACTIVO (ÉXITO / IMPORTACIÓN TEQRUTA)
                         // =============================================================
@@ -652,6 +747,14 @@ private fun RendicionAnimatedCard(
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
                         )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        val estaSincronizada = rendicion.syncStatus == RendicionEntity.SYNC_SINCRONIZADO
+                        Text(
+                            text = if (estaSincronizada) "· API ✓" else "· Sync ⏳",
+                            color = if (estaSincronizada) TeqApproveText else TeqObserveText,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -812,10 +915,16 @@ private fun RendicionAnimatedCard(
                                             )
                                             Spacer(modifier = Modifier.width(2.dp))
                                             Text(
-                                                text = "GPS: ${gasto.latitud}, ${gasto.longitud}",
+                                                text = if (!gasto.direccionGps.isNullOrBlank()) {
+                                                    "${gasto.direccionGps} (${gasto.latitud}, ${gasto.longitud})"
+                                                } else {
+                                                    "GPS: ${gasto.latitud}, ${gasto.longitud}"
+                                                },
                                                 color = Color(0xFF3F6855),
                                                 fontSize = 8.sp,
-                                                fontWeight = FontWeight.SemiBold
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }

@@ -31,11 +31,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Comment
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -80,6 +82,7 @@ import cl.duoc.teqgastos.ui.components.TeqBottomNav
 import cl.duoc.teqgastos.ui.components.TeqReportesSection
 import cl.duoc.teqgastos.ui.components.ValidatedTextField
 import cl.duoc.teqgastos.ui.components.construirResumenCategorias
+import cl.duoc.teqgastos.ui.screens.api.ApiConfigViewModel
 import cl.duoc.teqgastos.ui.theme.TeqApproveBg
 import cl.duoc.teqgastos.ui.theme.TeqApproveText
 import cl.duoc.teqgastos.ui.theme.TeqBackground
@@ -110,7 +113,8 @@ import cl.duoc.teqgastos.utils.NativeResourcesHelper
 fun JefaturaScreen(
     viewModel: JefaturaViewModel,
     onLogout: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    apiConfigViewModel: ApiConfigViewModel? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val todasLasItems by viewModel.itemsEvaluacion.collectAsStateWithLifecycle()
@@ -191,7 +195,8 @@ fun JefaturaScreen(
                         nombreUsuario = "Andrea Soto",
                         rolUsuario = "JEFATURA",
                         correoUsuario = "jefatura@teqmed.cl",
-                        onLogout = onLogout
+                        onLogout = onLogout,
+                        apiConfigViewModel = apiConfigViewModel
                     )
                 } else {
                 // Banner animado de confirmación de decisión
@@ -368,29 +373,65 @@ fun JefaturaScreen(
                         )
                     }
 
-                    Surface(
-                        onClick = viewModel::alternarFiltroPendientes,
-                        shape = RoundedCornerShape(9.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, TeqBorder)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Surface(
+                            onClick = viewModel::sincronizarConServidor,
+                            shape = RoundedCornerShape(9.dp),
+                            color = Color(0xFFE8FBF9),
+                            border = BorderStroke(1.dp, TeqTealMid)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.FilterList,
-                                contentDescription = "Filtrar",
-                                tint = Color(0xFF72818D),
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = if (uiState.mostrarSoloPendientes) "Ver todas" else "Solo pendientes",
-                                color = Color(0xFF72818D),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (uiState.sincronizandoApi) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(13.dp),
+                                        strokeWidth = 2.dp,
+                                        color = TeqTealDark
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.CloudSync,
+                                        contentDescription = "Sincronizar API",
+                                        tint = TeqTealDark,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Sync",
+                                    color = TeqTealDark,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = viewModel::alternarFiltroPendientes,
+                            shape = RoundedCornerShape(9.dp),
+                            color = Color.White,
+                            border = BorderStroke(1.dp, TeqBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.FilterList,
+                                    contentDescription = "Filtrar",
+                                    tint = Color(0xFF72818D),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = if (uiState.mostrarSoloPendientes) "Ver todas" else "Solo pendientes",
+                                    color = Color(0xFF72818D),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
@@ -582,7 +623,7 @@ fun JefaturaScreen(
                         label = "Justificación obligatoria (${uiState.comentarioModal.length}/240)",
                         placeholder = "Escribe una explicación clara (mín. 5 caracteres)...",
                         errorMessage = uiState.comentarioError,
-                        leadingIcon = Icons.Default.Comment,
+                        leadingIcon = Icons.AutoMirrored.Filled.Comment,
                         singleLine = false
                     )
 
@@ -926,7 +967,11 @@ private fun ExpenseReviewCard(
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = "GPS: ${g.latitud ?: -36.8270}, ${g.longitud ?: -73.0503}",
+                                    text = if (!g.direccionGps.isNullOrBlank()) {
+                                        "${g.direccionGps} · GPS: ${g.latitud ?: -36.8270}, ${g.longitud ?: -73.0503}"
+                                    } else {
+                                        "GPS: ${g.latitud ?: -36.8270}, ${g.longitud ?: -73.0503}"
+                                    },
                                     color = TeqMutedText,
                                     fontSize = 8.sp
                                 )
@@ -1244,6 +1289,14 @@ private fun InspeccionBoletaDialog(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
+                            if (!gasto.direccionGps.isNullOrBlank()) {
+                                Text(
+                                    text = gasto.direccionGps,
+                                    color = Color(0xFF299C69),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }

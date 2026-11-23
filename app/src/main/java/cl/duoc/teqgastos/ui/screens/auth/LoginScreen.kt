@@ -29,19 +29,29 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,26 +72,36 @@ import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
 import cl.duoc.teqgastos.ui.components.TeqBrand
 import cl.duoc.teqgastos.ui.components.TeqPrimaryButton
 import cl.duoc.teqgastos.ui.components.ValidatedTextField
+import cl.duoc.teqgastos.ui.screens.api.ApiConfigViewModel
+import cl.duoc.teqgastos.ui.theme.TeqApproveBg
+import cl.duoc.teqgastos.ui.theme.TeqApproveText
 import cl.duoc.teqgastos.ui.theme.TeqBackground
 import cl.duoc.teqgastos.ui.theme.TeqBorder
+import cl.duoc.teqgastos.ui.theme.TeqCardBorder
 import cl.duoc.teqgastos.ui.theme.TeqMutedText
 import cl.duoc.teqgastos.ui.theme.TeqNavy
+import cl.duoc.teqgastos.ui.theme.TeqRejectBg
+import cl.duoc.teqgastos.ui.theme.TeqRejectText
 import cl.duoc.teqgastos.ui.theme.TeqSecondaryText
 import cl.duoc.teqgastos.ui.theme.TeqTeal
 import cl.duoc.teqgastos.ui.theme.TeqTealDark
 import cl.duoc.teqgastos.ui.theme.TeqTealSoft
 
 /**
- * Pantalla de inicio de sesión con validación de credenciales y selector de perfiles de prueba.
+ * Pantalla de inicio de sesión con validación de credenciales, selector de perfiles demo
+ * y configuración directa de túnel **ngrok / API REST** antes de autenticar.
  */
 @Composable
 fun LoginScreen(
     viewModel: AuthViewModel,
     onLoginSuccess: (UsuarioEntity) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    apiConfigViewModel: ApiConfigViewModel? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val apiState = apiConfigViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val focusManager = LocalFocusManager.current
+    var mostrarPanelNgrok by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         if (uiState.email.isEmpty() && uiState.perfilDemoActivo == null) {
@@ -399,10 +419,141 @@ fun LoginScreen(
                     isLoading = uiState.isLoading
                 )
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Panel desplegable para conectar túnel ngrok o alternar Mock Local antes del login
+                if (apiConfigViewModel != null && apiState != null) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color.White,
+                        border = BorderStroke(1.dp, TeqCardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { mostrarPanelNgrok = !mostrarPanelNgrok },
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = if (apiState.useMockBackend) Icons.Default.Cloud else Icons.Default.CloudDone,
+                                        contentDescription = null,
+                                        tint = TeqTealDark,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(7.dp))
+                                    Column {
+                                        Text(
+                                            text = if (apiState.useMockBackend) {
+                                                "API REST: Mock Local Demo"
+                                            } else if (apiState.isNgrokActivo) {
+                                                "API REST: Túnel ngrok activo"
+                                            } else {
+                                                "API REST: Backend Externo"
+                                            },
+                                            color = TeqNavy,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Text(
+                                            text = apiState.backendUrlActiva,
+                                            color = TeqMutedText,
+                                            fontSize = 9.sp
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    imageVector = if (mostrarPanelNgrok) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = "Configurar ngrok",
+                                    tint = TeqTealDark,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            AnimatedVisibility(
+                                visible = mostrarPanelNgrok,
+                                enter = fadeIn() + expandVertically(),
+                                exit = fadeOut() + shrinkVertically()
+                            ) {
+                                Column(modifier = Modifier.padding(top = 10.dp)) {
+                                    ValidatedTextField(
+                                        value = apiState.backendUrlInput,
+                                        onValueChange = apiConfigViewModel::onBackendUrlInputChange,
+                                        label = "URL Túnel ngrok / Backend REST",
+                                        placeholder = "https://xxxx.ngrok-free.app/api/v1/",
+                                        errorMessage = apiState.backendUrlError
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                focusManager.clearFocus()
+                                                apiConfigViewModel.aplicarUrlNgrokYProbar()
+                                            },
+                                            enabled = !apiState.isTestingHealth,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = TeqNavy,
+                                                contentColor = Color.White
+                                            ),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                text = if (apiState.isTestingHealth) "Probando..." else "Conectar ngrok",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = { apiConfigViewModel.onToggleMockMode(true) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, TeqBorder),
+                                            modifier = Modifier.weight(0.8f)
+                                        ) {
+                                            Text(
+                                                text = "Usar Mock",
+                                                color = TeqNavy,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    if (!apiState.healthMessage.isNullOrBlank()) {
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Surface(
+                                            shape = RoundedCornerShape(9.dp),
+                                            color = if (apiState.healthStatusOk == false) TeqRejectBg else TeqApproveBg,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = apiState.healthMessage,
+                                                color = if (apiState.healthStatusOk == false) TeqRejectText else TeqApproveText,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = "Plataforma de uso interno · Teqmed SPA",
+                    text = "Plataforma de uso interno · Teqmed SPA · Retrofit + Offline-First",
                     color = TeqMutedText,
                     fontSize = 10.sp,
                     textAlign = TextAlign.Center,

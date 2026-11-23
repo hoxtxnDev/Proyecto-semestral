@@ -16,6 +16,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
 import cl.duoc.teqgastos.data.repository.TeqGastosRepository
+import cl.duoc.teqgastos.ui.screens.api.ApiConfigViewModel
+import cl.duoc.teqgastos.ui.screens.api.ApiConfigViewModelFactory
 import cl.duoc.teqgastos.ui.screens.auth.AuthViewModel
 import cl.duoc.teqgastos.ui.screens.auth.AuthViewModelFactory
 import cl.duoc.teqgastos.ui.screens.auth.LoginScreen
@@ -49,9 +51,10 @@ object AppRoutes {
 }
 
 /**
- * Grafo principal de navegación Compose (`AppNavGraph`) con transiciones suaves de entrada/salida
- * y soporte de cierre de sesión desde la barra superior (`TeqAppHeader`) en todas las vistas por rol
- * para facilitar el cambio rápido de perfil durante la presentación.
+ * Grafo principal de navegación Compose (`AppNavGraph`).
+ * Comparte el mismo [TeqGastosRepository] y [ApiConfigViewModel] entre Login, Técnico, Jefatura
+ * y Finanzas para que cualquier cambio de endpoint **ngrok** o sincronización API aplique al instante
+ * en toda la aplicación.
  */
 @Composable
 fun AppNavGraph(
@@ -61,6 +64,10 @@ fun AppNavGraph(
 ) {
     val authViewModel: AuthViewModel = viewModel(
         factory = AuthViewModelFactory(repository)
+    )
+
+    val apiConfigViewModel: ApiConfigViewModel = viewModel(
+        factory = ApiConfigViewModelFactory(repository)
     )
 
     // ViewModel compartido para el flujo del Técnico en terreno (Home + FormularioGasto)
@@ -96,7 +103,14 @@ fun AppNavGraph(
         composable(route = AppRoutes.LOGIN) {
             LoginScreen(
                 viewModel = authViewModel,
+                apiConfigViewModel = apiConfigViewModel,
                 onLoginSuccess = { usuario ->
+                    if (usuario.rol == UsuarioEntity.ROL_TECNICO) {
+                        tecnicoViewModel.configurarTecnicoActivo(
+                            tecnicoId = usuario.id,
+                            nombreTecnico = usuario.nombre.substringBefore(" (").trim()
+                        )
+                    }
                     val destino = when (usuario.rol) {
                         UsuarioEntity.ROL_TECNICO -> AppRoutes.rutaTecnicoHome(usuario.id)
                         UsuarioEntity.ROL_JEFATURA -> AppRoutes.JEFATURA
@@ -117,6 +131,7 @@ fun AppNavGraph(
             val usuarioId = backStackEntry.arguments?.getInt("usuarioId") ?: 1
             TecnicoHomeScreen(
                 viewModel = tecnicoViewModel,
+                apiConfigViewModel = apiConfigViewModel,
                 onNavigateToFormularioGasto = { rendicionId ->
                     tecnicoViewModel.prepararFormularioParaRendicion(rendicionId)
                     navController.navigate(
@@ -162,6 +177,7 @@ fun AppNavGraph(
             )
             JefaturaScreen(
                 viewModel = jefaturaViewModel,
+                apiConfigViewModel = apiConfigViewModel,
                 onLogout = {
                     authViewModel.cerrarSesion()
                     navController.navigate(AppRoutes.LOGIN) {
@@ -177,6 +193,7 @@ fun AppNavGraph(
             )
             FinanzasScreen(
                 viewModel = finanzasViewModel,
+                apiConfigViewModel = apiConfigViewModel,
                 onLogout = {
                     authViewModel.cerrarSesion()
                     navController.navigate(AppRoutes.LOGIN) {

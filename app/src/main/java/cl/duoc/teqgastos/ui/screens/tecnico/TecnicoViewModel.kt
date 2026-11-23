@@ -6,7 +6,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import cl.duoc.teqgastos.data.local.entities.GastoEntity
 import cl.duoc.teqgastos.data.local.entities.RendicionEntity
+import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
+import cl.duoc.teqgastos.data.remote.core.ApiResult
 import cl.duoc.teqgastos.data.repository.TeqGastosRepository
+import cl.duoc.teqgastos.domain.model.TasasCambio
 import cl.duoc.teqgastos.domain.validators.GastoValidator
 import cl.duoc.teqgastos.utils.NativeResourcesHelper
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +38,7 @@ enum class CategoriaGastoUi(
 
 /**
  * Estado de interfaz para la bandeja de rendiciones y el formulario de gasto del técnico.
+ * Incorpora tasas UF/USD dinámicas (`mindicador.cl`), dirección GPS (Nominatim) y estado de sincronización API/ngrok.
  */
 data class TecnicoUiState(
     val rendicionSeleccionadaId: Int? = null,
@@ -58,8 +62,18 @@ data class TecnicoUiState(
     val fotoError: String? = null,
     val latitud: Double = NativeResourcesHelper.DEFAULT_LAT_CONCEPCION,
     val longitud: Double = NativeResourcesHelper.DEFAULT_LON_CONCEPCION,
+    val direccionGps: String? = null,
+    val cargandoDireccionGps: Boolean = false,
     val ubicacionCapturada: Boolean = false,
     val capturandoGps: Boolean = false,
+    val tasaUfClp: Double = GastoValidator.TASA_UF_CLP_DEFAULT,
+    val tasaUsdClp: Double = GastoValidator.TASA_USD_CLP_DEFAULT,
+    val fechaTasas: String = TasasCambio.DEFAULT_OFFLINE.fechaIndicadores,
+    val fuenteTasas: String = TasasCambio.DEFAULT_OFFLINE.fuente,
+    val tasasEnVivo: Boolean = false,
+    val cargandoTasas: Boolean = false,
+    val isOnline: Boolean = true,
+    val sincronizandoApi: Boolean = false,
     val searchQuery: String = "",
     val tabActiva: String = "Inicio",
     val isSubmitting: Boolean = false,
@@ -70,17 +84,29 @@ data class TecnicoUiState(
         get() = montoTexto.trim().replace(",", ".").toDoubleOrNull() ?: 0.0
 
     val montoConvertidoClp: Double
-        get() = GastoValidator.convertirAClp(montoOriginalNumerico, moneda)
+        get() = GastoValidator.convertirAClp(
+            montoOriginal = montoOriginalNumerico,
+            moneda = moneda,
+            tasaUfClp = tasaUfClp,
+            tasaUsdClp = tasaUsdClp
+        )
 }
 
 /**
  * ViewModel para el flujo de Técnico en Terreno (`TecnicoHomeScreen` y `FormularioGastoScreen`).
+ * Integrado con:
+ * - `mindicador.cl` (UF/USD en vivo + caché Room)
+ * - `OpenStreetMap Nominatim` (geocodificación inversa GPS -> dirección legible)
+ * - API REST corporativa / **ngrok** (TeqRuta, creación y sincronización Offline-First de rendiciones)
  */
 class TecnicoViewModel(
     private val repository: TeqGastosRepository,
-    private val tecnicoId: Int,
-    private val nombreTecnico: String
+    tecnicoId: Int,
+    nombreTecnico: String
 ) : ViewModel() {
+
+    private var activeTecnicoId: Int = tecnicoId
+    private var activeNombreTecnico: String = nombreTecnico
 
     val centrosCostoDisponibles = listOf(
         "CC-104 · Operaciones Concepción",
@@ -94,8 +120,17 @@ class TecnicoViewModel(
         RendicionEntity.MEDIO_DINERO_PROPIO to "Dinero Propio (Reembolso)"
     )
 
-    private val _uiState = MutableStateFlow(TecnicoUiState())
+    private val _uiState = MutableStateFlow(
+        TecnicoUiState(isOnline = repository.isOnline.value)
+    )
     val uiState: StateFlow<TecnicoUiState> = _uiState.asStateFlow()
+
+    /** Flujo reactivo de tasas UF/USD observado desde Room (sincronizado con `mindicador.cl`). */
+    val tasasCambio: StateFlow<TasasCambio> = repository.tasasCambio.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = TasasCambio.DEFAULT_OFFLINE
+    )
 
     /** Lista reactiva de rendiciones en Room. */
     val misRendiciones: StateFlow<List<RendicionEntity>> = repository
@@ -115,6 +150,104 @@ class TecnicoViewModel(
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyMap()
         )
+
+    init {
+        viewModelScope.launch {
+            repository.isOnline.collect { online ->
+                _uiState.update { it.copy(isOnline = online) }
+            }
+        }
+        viewModelScope.launch {
+            repository.tasasCambio.collect { tasas ->
+                aplicarTasasAlEstado(tasas)
+            }
+        }
+        actualizarTasasCambio(forzar = false)
+    }
+
+    /**
+     * Actualiza el técnico activo cuando inicia sesión un usuario desde `AuthViewModel` / `AppNavGraph`.
+     */
+    fun configurarTecnicoActivo(tecnicoId: Int, nombreTecnico: String) {
+        activeTecnicoId = tecnicoId
+        activeNombreTecnico = nombreTecnico
+    }
+
+    private fun aplicarTasasAlEstado(tasas: TasasCambio) {
+        _uiState.update { actual ->
+            val errorMontoRecalculado = if (actual.montoTexto.isNotBlank()) {
+                GastoValidator.validarMontoTextoSegunCategoria(
+                    montoTexto = actual.montoTexto,
+                    categoria = actual.categoriaSeleccionada.codigo,
+                    moneda = actual.moneda,
+                    tasaUfClp = tasas.valorUfClp,
+                    tasaUsdClp = tasas.valorUsdClp
+                )
+            } else {
+                actual.montoError
+            }
+            actual.copy(
+                tasaUfClp = tasas.valorUfClp,
+                tasaUsdClp = tasas.valorUsdClp,
+                fechaTasas = tasas.fechaIndicadores,
+                fuenteTasas = tasas.fuente,
+                tasasEnVivo = tasas.esEnVivo,
+                montoError = errorMontoRecalculado
+            )
+        }
+    }
+
+    /**
+     * Consulta la API pública `mindicador.cl` para actualizar UF y USD en vivo y guarda caché en Room.
+     */
+    fun actualizarTasasCambio(forzar: Boolean = true) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(cargandoTasas = true) }
+            when (val res = repository.sincronizarIndicadoresEconomicos(forzar = forzar)) {
+                is ApiResult.Success -> {
+                    aplicarTasasAlEstado(res.data)
+                    _uiState.update { it.copy(cargandoTasas = false) }
+                }
+
+                is ApiResult.Error -> {
+                    _uiState.update { it.copy(cargandoTasas = false) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Sincroniza rendiciones pendientes hacia la API REST / **ngrok** y descarga novedades del servidor.
+     */
+    fun sincronizarConServidor() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(sincronizandoApi = true, mensajeErrorGeneral = null) }
+            val subidas = repository.sincronizarPendientesConServidor()
+            val bajadas = repository.descargarRendicionesDesdeServidor(rol = UsuarioEntity.ROL_TECNICO)
+            repository.sincronizarIndicadoresEconomicos(forzar = false)
+
+            when (subidas) {
+                is ApiResult.Success -> {
+                    val descargadas = (bajadas as? ApiResult.Success)?.data ?: 0
+                    _uiState.update {
+                        it.copy(
+                            sincronizandoApi = false,
+                            mensajeExito = "Sincronización API completa (${subidas.source}): ${subidas.data} enviada(s), $descargadas consultada(s)."
+                        )
+                    }
+                }
+
+                is ApiResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            sincronizandoApi = false,
+                            mensajeErrorGeneral = subidas.message
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     // =========================================================================
     // 1. GESTIÓN DE RENDICIONES Y TRASLADO TEQRUTA (TecnicoHomeScreen)
@@ -154,7 +287,7 @@ class TecnicoViewModel(
     }
 
     /**
-     * Crea una nueva carpeta de rendición en estado `BORRADOR` seleccionando Centro de Costo y Medio de Pago.
+     * Crea una nueva carpeta de rendición en estado `BORRADOR` en Room y la sincroniza con la API REST / ngrok.
      */
     fun crearNuevaRendicion(onCreated: (Int) -> Unit = {}) {
         val actual = _uiState.value
@@ -167,8 +300,8 @@ class TecnicoViewModel(
         viewModelScope.launch {
             val nuevoId = repository.crearRendicion(
                 RendicionEntity(
-                    tecnicoId = tecnicoId,
-                    nombreTecnico = nombreTecnico,
+                    tecnicoId = activeTecnicoId,
+                    nombreTecnico = activeNombreTecnico,
                     centroCosto = actual.nuevoCentroCostoInput.trim(),
                     medioPago = actual.nuevoMedioPagoInput,
                     fechaCreacion = System.currentTimeMillis(),
@@ -192,22 +325,20 @@ class TecnicoViewModel(
     }
 
     /**
-     * Importa los gastos de traslado pre-calculados desde TeqRuta (Peaje y Combustible).
+     * Importa el último traslado desde la API de **TeqRuta** (`GET /teqruta/traslados/ultimo`)
+     * con fallback offline seguro a Concepción (Peaje `$4.800` + Combustible `$22.500`).
      */
     fun importarTrasladoTeqRuta(rendicionIdDestino: Int? = null) {
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, mensajeErrorGeneral = null, mensajeExito = null) }
 
             val ahora = System.currentTimeMillis()
-            val sufijoFolio = (ahora % 10000L).toInt().coerceAtLeast(100)
-
-            // Busca una rendición en BORRADOR existente o crea una dedicada al traslado TeqRuta
             val rendicionId = rendicionIdDestino
                 ?: misRendiciones.value.firstOrNull { it.estado == RendicionEntity.ESTADO_BORRADOR }?.id
                 ?: repository.crearRendicion(
                     RendicionEntity(
-                        tecnicoId = tecnicoId,
-                        nombreTecnico = nombreTecnico,
+                        tecnicoId = activeTecnicoId,
+                        nombreTecnico = activeNombreTecnico,
                         centroCosto = _uiState.value.centroCostoActivo,
                         medioPago = _uiState.value.medioPagoActivo,
                         fechaCreacion = ahora,
@@ -216,47 +347,26 @@ class TecnicoViewModel(
                     )
                 ).toInt()
 
-            // 1. Gasto pre-calculado de Peaje (Ruta Itata / Agua Amarilla - Concepción)
-            val gastoPeaje = GastoEntity(
-                rendicionId = rendicionId,
-                rutProveedor = "76.543.210-K",
-                folioBoleta = "80$sufijoFolio",
-                fechaGastoMillis = ahora,
-                categoria = GastoEntity.CAT_PEAJE_ESTACIONAMIENTO,
-                moneda = GastoEntity.MONEDA_CLP,
-                montoOriginal = 4800.0,
-                montoConvertidoClp = 4800.0,
-                fotoUri = "content://cl.duoc.teqgastos.fileprovider/boletas_cache/teqruta_peaje_$sufijoFolio.jpg",
-                latitud = NativeResourcesHelper.DEFAULT_LAT_CONCEPCION,
-                longitud = NativeResourcesHelper.DEFAULT_LON_CONCEPCION,
-                origenTeqRuta = true
-            )
+            when (val res = repository.importarTrasladoTeqRutaApi(activeTecnicoId, rendicionId)) {
+                is ApiResult.Success -> {
+                    val totalImportado = res.data.sumOf { it.montoConvertidoClp }
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            rendicionSeleccionadaId = rendicionId,
+                            mensajeExito = "Traslado TeqRuta importado (${res.source}) en Rendición #$rendicionId por ${GastoValidator.formatearClp(totalImportado)} CLP."
+                        )
+                    }
+                }
 
-            // 2. Gasto pre-calculado de Combustible (Traslado Técnico en Terreno - Concepción)
-            val gastoCombustible = GastoEntity(
-                rendicionId = rendicionId,
-                rutProveedor = "99.520.000-7",
-                folioBoleta = "90$sufijoFolio",
-                fechaGastoMillis = ahora,
-                categoria = GastoEntity.CAT_COMBUSTIBLE,
-                moneda = GastoEntity.MONEDA_CLP,
-                montoOriginal = 22500.0,
-                montoConvertidoClp = 22500.0,
-                fotoUri = "content://cl.duoc.teqgastos.fileprovider/boletas_cache/teqruta_combustible_$sufijoFolio.jpg",
-                latitud = NativeResourcesHelper.DEFAULT_LAT_CONCEPCION,
-                longitud = NativeResourcesHelper.DEFAULT_LON_CONCEPCION,
-                origenTeqRuta = true
-            )
-
-            repository.insertarGasto(gastoPeaje)
-            repository.insertarGasto(gastoCombustible)
-
-            _uiState.update {
-                it.copy(
-                    isSubmitting = false,
-                    rendicionSeleccionadaId = rendicionId,
-                    mensajeExito = "Traslado TeqRuta importado en Rendición #$rendicionId: Peaje ($4.800) + Combustible ($22.500) = $27.300 CLP."
-                )
+                is ApiResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            mensajeErrorGeneral = res.message
+                        )
+                    }
+                }
             }
         }
     }
@@ -286,7 +396,7 @@ class TecnicoViewModel(
     }
 
     // =========================================================================
-    // 2. FORMULARIO DE GASTO CON CÁMARA Y GPS (FormularioGastoScreen)
+    // 2. FORMULARIO DE GASTO CON CÁMARA, GPS + NOMINATIM Y TASAS EN VIVO
     // =========================================================================
 
     fun prepararFormularioParaRendicion(rendicionId: Int?) {
@@ -310,6 +420,8 @@ class TecnicoViewModel(
                 fotoError = null,
                 latitud = NativeResourcesHelper.DEFAULT_LAT_CONCEPCION,
                 longitud = NativeResourcesHelper.DEFAULT_LON_CONCEPCION,
+                direccionGps = null,
+                cargandoDireccionGps = false,
                 ubicacionCapturada = false,
                 tabActiva = "Rendiciones",
                 mensajeExito = null,
@@ -355,7 +467,9 @@ class TecnicoViewModel(
         val error = GastoValidator.validarMontoTextoSegunCategoria(
             montoTexto = nuevoMonto,
             categoria = actual.categoriaSeleccionada.codigo,
-            moneda = actual.moneda
+            moneda = actual.moneda,
+            tasaUfClp = actual.tasaUfClp,
+            tasaUsdClp = actual.tasaUsdClp
         )
         _uiState.update {
             it.copy(
@@ -373,7 +487,9 @@ class TecnicoViewModel(
             GastoValidator.validarMontoTextoSegunCategoria(
                 montoTexto = actual.montoTexto,
                 categoria = actual.categoriaSeleccionada.codigo,
-                moneda = nuevaMoneda
+                moneda = nuevaMoneda,
+                tasaUfClp = actual.tasaUfClp,
+                tasaUsdClp = actual.tasaUsdClp
             )
         } else {
             null
@@ -393,7 +509,9 @@ class TecnicoViewModel(
             GastoValidator.validarMontoTextoSegunCategoria(
                 montoTexto = actual.montoTexto,
                 categoria = nuevaCategoria.codigo,
-                moneda = actual.moneda
+                moneda = actual.moneda,
+                tasaUfClp = actual.tasaUfClp,
+                tasaUsdClp = actual.tasaUsdClp
             )
         } else {
             null
@@ -418,10 +536,6 @@ class TecnicoViewModel(
         }
     }
 
-    /**
-     * Registra la URI devuelta por `ActivityResultContracts.TakePicture()` tras capturar la fotografía
-     * de la boleta mediante `FileProvider`.
-     */
     fun onFotoCapturada(uriString: String?) {
         _uiState.update {
             it.copy(
@@ -448,8 +562,8 @@ class TecnicoViewModel(
     }
 
     /**
-     * Captura las coordenadas GPS reales del dispositivo usando `NativeResourcesHelper.obtenerUbicacionActual(context)`
-     * o asigna las coordenadas por defecto de Concepción (`-36.8270, -73.0503`) si el emulador no tiene GPS activo.
+     * Captura coordenadas GPS reales y luego consulta la API pública de OpenStreetMap Nominatim
+     * para resolver automáticamente la dirección legible de calle/comuna.
      */
     fun capturarUbicacionGps(context: Context) {
         viewModelScope.launch {
@@ -463,12 +577,34 @@ class TecnicoViewModel(
                     capturandoGps = false
                 )
             }
+            resolverDireccionDesdeGps(lat, lon)
         }
     }
 
     fun onActualizarUbicacion(lat: Double, lon: Double) {
         _uiState.update {
             it.copy(latitud = lat, longitud = lon, ubicacionCapturada = true)
+        }
+        resolverDireccionDesdeGps(lat, lon)
+    }
+
+    fun resolverDireccionDesdeGps(lat: Double, lon: Double) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(cargandoDireccionGps = true) }
+            when (val res = repository.resolverDireccionGps(lat, lon)) {
+                is ApiResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            direccionGps = res.data.direccionCorta,
+                            cargandoDireccionGps = false
+                        )
+                    }
+                }
+
+                is ApiResult.Error -> {
+                    _uiState.update { it.copy(cargandoDireccionGps = false) }
+                }
+            }
         }
     }
 
@@ -481,8 +617,8 @@ class TecnicoViewModel(
     }
 
     /**
-     * Valida todos los campos del formulario con `GastoValidator`, verifica en Room que la boleta
-     * no esté duplicada (`existeBoletaDuplicada`) y guarda el gasto en la rendición activa o la envía.
+     * Valida el formulario con las tasas UF/USD activas, verifica anti-duplicidad en Room,
+     * persiste localmente (Offline-First) y replica hacia la API REST / ngrok.
      */
     fun enviarRendicion(onSuccess: () -> Unit = {}) {
         val actual = _uiState.value
@@ -491,7 +627,9 @@ class TecnicoViewModel(
         val errorMonto = GastoValidator.validarMontoTextoSegunCategoria(
             montoTexto = actual.montoTexto,
             categoria = actual.categoriaSeleccionada.codigo,
-            moneda = actual.moneda
+            moneda = actual.moneda,
+            tasaUfClp = actual.tasaUfClp,
+            tasaUsdClp = actual.tasaUsdClp
         )
         val errorFecha = GastoValidator.validarFechaGasto(actual.fechaGastoMillis)
         val errorFoto = GastoValidator.validarFotoComprobante(actual.fotoUri)
@@ -517,7 +655,6 @@ class TecnicoViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, mensajeErrorGeneral = null, mensajeExito = null) }
 
-            // Control Anti-Fraude: Verificar en Room si la boleta (RUT + Folio + Monto) está duplicada
             val duplicada = repository.existeBoletaDuplicada(
                 rutProveedor = actual.rutProveedor,
                 folioBoleta = actual.folioBoleta,
@@ -549,13 +686,14 @@ class TecnicoViewModel(
                         fotoUri = actual.fotoUri,
                         latitud = actual.latitud,
                         longitud = actual.longitud,
+                        direccionGps = actual.direccionGps,
                         origenTeqRuta = false
                     )
                 )
             } else {
                 repository.registrarRendicionConGasto(
-                    tecnicoId = tecnicoId,
-                    nombreTecnico = nombreTecnico,
+                    tecnicoId = activeTecnicoId,
+                    nombreTecnico = activeNombreTecnico,
                     centroCosto = actual.centroCostoActivo,
                     medioPago = actual.medioPagoActivo,
                     rutProveedor = actual.rutProveedor.trim(),
@@ -568,6 +706,7 @@ class TecnicoViewModel(
                     fotoUri = actual.fotoUri,
                     latitud = actual.latitud,
                     longitud = actual.longitud,
+                    direccionGps = actual.direccionGps,
                     origenTeqRuta = false
                 )
             }
@@ -576,6 +715,12 @@ class TecnicoViewModel(
                 TecnicoUiState(
                     centroCostoActivo = actual.centroCostoActivo,
                     medioPagoActivo = actual.medioPagoActivo,
+                    tasaUfClp = actual.tasaUfClp,
+                    tasaUsdClp = actual.tasaUsdClp,
+                    fechaTasas = actual.fechaTasas,
+                    fuenteTasas = actual.fuenteTasas,
+                    tasasEnVivo = actual.tasasEnVivo,
+                    isOnline = actual.isOnline,
                     tabActiva = "Inicio",
                     mensajeExito = "¡Boleta Folio ${actual.folioBoleta} registrada por ${GastoValidator.formatearClp(montoClp)} CLP!"
                 )

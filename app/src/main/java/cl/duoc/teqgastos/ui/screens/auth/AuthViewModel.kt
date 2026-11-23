@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
+import cl.duoc.teqgastos.data.remote.core.ApiConfig
+import cl.duoc.teqgastos.data.remote.core.ApiRuntimeConfig
 import cl.duoc.teqgastos.data.repository.TeqGastosRepository
 import cl.duoc.teqgastos.domain.validators.AuthValidator
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,7 +48,7 @@ enum class PerfilDemo(
 }
 
 /**
- * Estado de la pantalla de inicio de sesión.
+ * Estado de la pantalla de inicio de sesión, incluyendo estado de conectividad y sesión API/ngrok.
  */
 data class LoginUiState(
     val email: String = "",
@@ -56,7 +58,12 @@ data class LoginUiState(
     val isLoading: Boolean = false,
     val authError: String? = null,
     val usuarioAutenticado: UsuarioEntity? = null,
-    val perfilDemoActivo: PerfilDemo? = null
+    val perfilDemoActivo: PerfilDemo? = null,
+    val sesionApiActiva: Boolean = false,
+    val origenAutenticacion: String? = null,
+    val isOnline: Boolean = true,
+    val modoMockActivo: Boolean = ApiRuntimeConfig.useMockBackend,
+    val backendUrlActiva: String = ApiRuntimeConfig.backendBaseUrl
 ) {
     val esFormularioValido: Boolean
         get() = email.isNotBlank() &&
@@ -66,14 +73,38 @@ data class LoginUiState(
 }
 
 /**
- * ViewModel encargado del inicio de sesión y validación de credenciales por rol.
+ * ViewModel encargado del inicio de sesión híbrido (API REST JWT / ngrok + respaldo Room Offline-First).
  */
 class AuthViewModel(
     private val repository: TeqGastosRepository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(LoginUiState())
+    private val _uiState = MutableStateFlow(
+        LoginUiState(
+            isOnline = repository.isOnline.value,
+            modoMockActivo = repository.apiRuntimeSettings.value.useMockBackend,
+            backendUrlActiva = repository.apiRuntimeSettings.value.backendBaseUrl
+        )
+    )
     val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            repository.isOnline.collect { online ->
+                _uiState.update { it.copy(isOnline = online) }
+            }
+        }
+        viewModelScope.launch {
+            repository.apiRuntimeSettings.collect { settings ->
+                _uiState.update {
+                    it.copy(
+                        modoMockActivo = settings.useMockBackend,
+                        backendUrlActiva = settings.backendBaseUrl
+                    )
+                }
+            }
+        }
+    }
 
     /**
      * Actualiza el correo electrónico y ejecuta validación en tiempo real desde el dominio.
@@ -109,9 +140,6 @@ class AuthViewModel(
     /**
      * Carga instantáneamente las credenciales de prueba para agilizar la demostración
      * ante el docente evaluador ("Demo Técnico", "Demo Jefatura", "Demo Finanzas").
-     *
-     * @param perfil Perfil corporativo de prueba a autocompletar.
-     * @param autoIniciarSesion Si es `true`, ejecuta además el login inmediatamente.
      */
     fun seleccionarCredencialesDemo(
         perfil: PerfilDemo,
@@ -137,7 +165,8 @@ class AuthViewModel(
     }
 
     /**
-     * Valida el formulario completo y autentica contra la base de datos local Room.
+     * Valida el formulario completo y autentica vía API REST (`POST /auth/login` en ngrok o Mock)
+     * con fallback transparente a Room SQLite si el dispositivo opera sin red.
      */
     fun iniciarSesion() {
         val estadoActual = _uiState.value
@@ -163,10 +192,33 @@ class AuthViewModel(
                     password = estadoActual.password
                 )
                 if (usuario != null) {
+                    val tieneJwt = repository.hasActiveApiSession.value
+                    val settings = repository.apiRuntimeSettings.value
+                    val origen = when {
+                        tieneJwt && !settings.useMockBackend && ApiConfig.isNgrokUrl(settings.backendBaseUrl) ->
+                            "API ngrok (JWT)"
+                        tieneJwt && !settings.useMockBackend ->
+                            "API REST Externa (JWT)"
+                        tieneJwt ->
+                            "API REST Mock (JWT)"
+                        else ->
+                            "Room Offline-First"
+                    }
+
+                    // Precarga en segundo plano de tasas UF/USD (mindicador.cl) y datos del servidor
+                    launch {
+                        repository.sincronizarIndicadoresEconomicos(forzar = false)
+                        if (!settings.useMockBackend) {
+                            repository.descargarRendicionesDesdeServidor(rol = usuario.rol)
+                        }
+                    }
+
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             usuarioAutenticado = usuario,
+                            sesionApiActiva = tieneJwt,
+                            origenAutenticacion = origen,
                             authError = null
                         )
                     }
@@ -182,25 +234,27 @@ class AuthViewModel(
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        authError = "Error al consultar la base de datos local: ${e.localizedMessage ?: "Error desconocido"}"
+                        authError = "Error al autenticar: ${e.localizedMessage ?: "Error desconocido"}"
                     )
                 }
             }
         }
     }
 
-    /**
-     * Limpia el mensaje de error general de autenticación.
-     */
     fun limpiarErrorAutenticacion() {
         _uiState.update { it.copy(authError = null) }
     }
 
     /**
-     * Cierra la sesión activa y restablece el formulario de login.
+     * Cierra la sesión activa, revoca el token JWT en memoria y restablece el formulario de login.
      */
     fun cerrarSesion() {
-        _uiState.value = LoginUiState()
+        repository.cerrarSesionRemota()
+        _uiState.value = LoginUiState(
+            isOnline = repository.isOnline.value,
+            modoMockActivo = repository.apiRuntimeSettings.value.useMockBackend,
+            backendUrlActiva = repository.apiRuntimeSettings.value.backendBaseUrl
+        )
     }
 }
 

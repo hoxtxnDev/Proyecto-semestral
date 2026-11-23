@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.LocalParking
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Receipt
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -627,89 +628,143 @@ fun FormularioGastoScreen(
                 Spacer(modifier = Modifier.height(13.dp))
 
                 // =============================================================
-                // 3. TARJETA CONVERSIÓN OFFLINE CLP / USD / UF (.rates-card)
+                // 3. TARJETA CONVERSIÓN EN VIVO CLP / USD / UF (API mindicador.cl + Caché)
                 // =============================================================
                 Surface(
                     shape = RoundedCornerShape(17.dp),
                     color = TeqNavy,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(14.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(TeqTeal.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.BarChart,
-                                    contentDescription = null,
-                                    tint = TeqTeal,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(9.dp))
-                            Column {
-                                Text(
-                                    text = "Conversión CLP / USD / UF",
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                val equivalenteUsd = uiState.montoConvertidoClp / GastoValidator.TASA_USD_CLP_DEFAULT
-                                Text(
-                                    text = if (uiState.montoConvertidoClp > 0) {
-                                        "Eq: ${GastoValidator.formatearClp(uiState.montoConvertidoClp)} CLP (≈ USD $${"%.2f".format(java.util.Locale.US, equivalenteUsd)})"
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(TeqTeal.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.BarChart,
+                                        contentDescription = null,
+                                        tint = TeqTeal,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(9.dp))
+                                Column {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "CLP / USD / UF",
+                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (uiState.tasasEnVivo) TeqTeal.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.12f)
+                                        ) {
+                                            Text(
+                                                text = if (uiState.tasasEnVivo) "API EN VIVO" else "OFFLINE",
+                                                color = if (uiState.tasasEnVivo) TeqTeal else Color.White.copy(alpha = 0.7f),
+                                                fontSize = 7.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    val equivalenteUsd = if (uiState.tasaUsdClp > 0) {
+                                        uiState.montoConvertidoClp / uiState.tasaUsdClp
                                     } else {
-                                        "Tasas offline activas (CLP ↔ USD / UF)"
-                                    },
-                                    color = if (uiState.montoConvertidoClp > 0) TeqTeal else Color.White.copy(alpha = 0.45f),
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                        0.0
+                                    }
+                                    Text(
+                                        text = if (uiState.montoConvertidoClp > 0) {
+                                            "Eq: ${GastoValidator.formatearClp(uiState.montoConvertidoClp)} CLP (≈ USD $${"%.2f".format(java.util.Locale.US, equivalenteUsd)})"
+                                        } else {
+                                            "${uiState.fuenteTasas} · ${uiState.fechaTasas}"
+                                        },
+                                        color = if (uiState.montoConvertidoClp > 0) TeqTeal else Color.White.copy(alpha = 0.55f),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(6.dp))
+
+                            Surface(
+                                onClick = { viewModel.actualizarTasasCambio(forzar = true) },
+                                shape = RoundedCornerShape(9.dp),
+                                color = Color.White.copy(alpha = 0.10f)
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(7.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (uiState.cargandoTasas) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(14.dp),
+                                            strokeWidth = 2.dp,
+                                            color = TeqTeal
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = "Actualizar tasas mindicador.cl",
+                                            tint = TeqTeal,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(horizontalAlignment = Alignment.End) {
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = "1 UF",
+                                    text = "1 UF = ",
                                     color = TeqTeal,
-                                    fontSize = 8.sp,
+                                    fontSize = 9.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                                 Text(
-                                    text = "$38.000 CLP",
+                                    text = "${GastoValidator.formatearClp(uiState.tasaUfClp)} CLP",
                                     color = Color.White,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Box(
-                                modifier = Modifier
-                                    .width(1.dp)
-                                    .height(26.dp)
-                                    .background(Color.White.copy(alpha = 0.14f))
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(horizontalAlignment = Alignment.End) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = "1 USD",
+                                    text = "1 USD = ",
                                     color = TeqTeal,
-                                    fontSize = 8.sp,
+                                    fontSize = 9.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                                 Text(
-                                    text = "$950 CLP",
+                                    text = "${GastoValidator.formatearClp(uiState.tasaUsdClp)} CLP",
                                     color = Color.White,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
@@ -1018,6 +1073,22 @@ fun FormularioGastoScreen(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
                                 )
+                                if (uiState.cargandoDireccionGps) {
+                                    Text(
+                                        text = "Consultando dirección en Nominatim API...",
+                                        color = Color(0xFF52A47B),
+                                        fontSize = 9.sp
+                                    )
+                                } else if (!uiState.direccionGps.isNullOrBlank()) {
+                                    Text(
+                                        text = uiState.direccionGps.orEmpty(),
+                                        color = Color(0xFF299C69),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
 
                             Surface(

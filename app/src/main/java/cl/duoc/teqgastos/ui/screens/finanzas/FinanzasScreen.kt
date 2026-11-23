@@ -29,9 +29,11 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -62,6 +64,7 @@ import cl.duoc.teqgastos.ui.components.TeqBottomNav
 import cl.duoc.teqgastos.ui.components.TeqPrimaryButton
 import cl.duoc.teqgastos.ui.components.TeqReportesSection
 import cl.duoc.teqgastos.ui.components.ValidatedTextField
+import cl.duoc.teqgastos.ui.screens.api.ApiConfigViewModel
 import cl.duoc.teqgastos.ui.screens.jefatura.obtenerIconoYNombreCategoria
 import cl.duoc.teqgastos.ui.theme.TeqApproveBg
 import cl.duoc.teqgastos.ui.theme.TeqApproveText
@@ -83,7 +86,8 @@ import cl.duoc.teqgastos.utils.CsvExporter
 fun FinanzasScreen(
     viewModel: FinanzasViewModel,
     onLogout: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    apiConfigViewModel: ApiConfigViewModel? = null
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -174,7 +178,8 @@ fun FinanzasScreen(
                         nombreUsuario = "Roberto Gómez",
                         rolUsuario = "FINANZAS",
                         correoUsuario = "finanzas@teqmed.cl",
-                        onLogout = onLogout
+                        onLogout = onLogout,
+                        apiConfigViewModel = apiConfigViewModel
                     )
                 } else {
                 // =============================================================
@@ -316,29 +321,65 @@ fun FinanzasScreen(
                         )
                     }
 
-                    Surface(
-                        onClick = viewModel::alternarFiltroPagadas,
-                        shape = RoundedCornerShape(9.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, TeqBorder)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Surface(
+                            onClick = viewModel::sincronizarConServidor,
+                            shape = RoundedCornerShape(9.dp),
+                            color = Color(0xFFE8FBF9),
+                            border = BorderStroke(1.dp, TeqTeal)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.FilterList,
-                                contentDescription = "Filtrar",
-                                tint = Color(0xFF72818D),
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = if (uiState.mostrarPagadas) "Solo APROBADAS" else "Incluir pagadas",
-                                color = Color(0xFF72818D),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (uiState.sincronizandoApi) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(13.dp),
+                                        strokeWidth = 2.dp,
+                                        color = TeqTealDark
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.CloudSync,
+                                        contentDescription = "Sincronizar API",
+                                        tint = TeqTealDark,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Sync",
+                                    color = TeqTealDark,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = viewModel::alternarFiltroPagadas,
+                            shape = RoundedCornerShape(9.dp),
+                            color = Color.White,
+                            border = BorderStroke(1.dp, TeqBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.FilterList,
+                                    contentDescription = "Filtrar",
+                                    tint = Color(0xFF72818D),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = if (uiState.mostrarPagadas) "Solo APROBADAS" else "Incluir pagadas",
+                                    color = Color(0xFF72818D),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
@@ -663,6 +704,15 @@ fun FinanzasScreen(
                         color = TeqMutedText,
                         fontSize = 10.sp
                     )
+                    if (!uiState.loteErpRemotoId.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Confirmación API ERP · Lote: ${uiState.loteErpRemotoId}",
+                            color = TeqApproveText,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(10.dp))
 

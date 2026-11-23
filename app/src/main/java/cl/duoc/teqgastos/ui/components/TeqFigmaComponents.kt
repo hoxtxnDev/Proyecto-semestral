@@ -24,12 +24,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PhoneIphone
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
@@ -405,7 +405,7 @@ fun TeqBottomNav(
     val isIos = TeqAdaptivePlatformState.mode == TeqPlatformMode.IOS_CUPERTINO
     val items = listOf(
         "Inicio" to Icons.Default.Home,
-        "Rendiciones" to Icons.Default.ReceiptLong,
+        "Rendiciones" to Icons.AutoMirrored.Filled.ReceiptLong,
         "Reportes" to Icons.Default.BarChart,
         "Ajustes" to Icons.Default.Settings
     )
