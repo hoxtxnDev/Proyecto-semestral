@@ -1,6 +1,7 @@
 package cl.duoc.teqgastos.ui.screens.tecnico
 
 import cl.duoc.teqgastos.data.local.entities.GastoEntity
+import cl.duoc.teqgastos.data.local.entities.IndicadorCacheEntity
 import cl.duoc.teqgastos.data.local.entities.RendicionEntity
 import cl.duoc.teqgastos.data.repository.FakeTeqGastosDao
 import cl.duoc.teqgastos.data.repository.TeqGastosRepository
@@ -154,5 +155,37 @@ class TecnicoViewModelTest {
         val state = viewModel.uiState.value
         assertNotNull("Debe gatillar el error de boleta duplicada", state.folioError)
         assertTrue(state.folioError!!.contains("Boleta duplicada"))
+    }
+
+    @Test
+    fun tasasCambioDesdeCacheRoom_actualizanConversionDinamicaYValidacionDeTopes() = runTest {
+        fakeDao.guardarIndicadoresCache(
+            IndicadorCacheEntity(
+                valorUfClp = 39000.0,
+                valorUsdClp = 1000.0,
+                fechaIndicadores = "2026-11-23",
+                actualizadoEnMillis = System.currentTimeMillis(),
+                fuente = "API mindicador.cl"
+            )
+        )
+
+        val vmConTasas = TecnicoViewModel(repository, tecnicoId = 1, nombreTecnico = "Carlos Muñoz")
+        vmConTasas.onCategoriaChange(CategoriaGastoUi.ALIMENTACION)
+        vmConTasas.onMonedaChange(GastoEntity.MONEDA_USD)
+        vmConTasas.onMontoChange("16") // 16 * 1000 = $16.000 CLP > tope $15.000 CLP
+
+        val state = vmConTasas.uiState.value
+        assertEquals(39000.0, state.tasaUfClp, 0.001)
+        assertEquals(1000.0, state.tasaUsdClp, 0.001)
+        assertEquals(16000.0, state.montoConvertidoClp, 0.001)
+        assertNotNull("Con USD a $1.000, 16 USD supera tope de $15.000", state.montoError)
+    }
+
+    @Test
+    fun onActualizarUbicacion_resuelveDireccionGpsConFallbackOffline() = runTest {
+        viewModel.onActualizarUbicacion(-36.8270, -73.0503)
+        val state = viewModel.uiState.value
+        assertTrue(state.ubicacionCapturada)
+        assertEquals("Concepción Centro, Biobío", state.direccionGps)
     }
 }

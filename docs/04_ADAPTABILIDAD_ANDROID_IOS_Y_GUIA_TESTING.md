@@ -64,9 +64,15 @@ Todos los componentes visuales ([`TeqTheme.kt`](../app/src/main/java/cl/duoc/teq
    - En otra rendición pendiente, presionar **"Aprobar"** → queda lista para Finanzas.
 3. Cerrar sesión con el botón **`AS`** de la barra superior.
 
-### Paso 4: Flujo de Cierre en Finanzas y Exportación `.CSV` a ERP (1 min)
+### Paso 4: Flujo de Cierre en Finanzas y Exportación `.CSV` + API ERP (1 min)
 1. En el Login, tocar la tarjeta **"Finanzas"** (`finanzas@teqmed.cl`) y presionar **"Ingresar"**.
 2. En [`FinanzasScreen`](../app/src/main/java/cl/duoc/teqgastos/ui/screens/finanzas/FinanzasScreen.kt):
-   - Verificar que el consolidado superior suma únicamente las rendiciones en estado **`APROBADA`**.
+   - Verificar que el consolidado superior suma únicamente las rendiciones en estado **`APROBADA`** y probar el botón **"Sync"** para traer rendiciones actualizadas desde el servidor / ngrok.
    - En la tarjeta **Integración ERP**, ingresar el código de pago `PAG-2025-0089`.
-   - Presionar **"Exportar a ERP (.CSV)"** → se abre el diálogo con la ruta física del archivo `.csv` generado en el dispositivo, la vista previa de las columnas contables y el botón **"Compartir / Enviar a ERP (.CSV)"** que abre el selector nativo de Android (`Intent.ACTION_SEND`).
+   - Presionar **"Exportar a ERP (.CSV)"** → notifica el lote contable vía `POST /finanzas/erp/exportar` (mostrando el `Lote API: ERP-LOTE-...`), genera el archivo `.csv` físico y habilita **"Compartir / Enviar a ERP (.CSV)"** (`Intent.ACTION_SEND`).
+
+### Paso 5: Demostración de APIs en Vivo y Conexión con Túnel `ngrok` (1 min)
+1. En [`FormularioGastoScreen`](../app/src/main/java/cl/duoc/teqgastos/ui/screens/tecnico/FormularioGastoScreen.kt), presionar el ícono **↻ (Refresh)** en la tarjeta oscura **CLP / USD / UF** para consultar en vivo `https://mindicador.cl/api` y observar el badge **`API EN VIVO`** con el valor oficial del día de la UF y el Dólar.
+2. Presionar **"Capturar GPS"** y verificar la resolución automática de la dirección real vía **OpenStreetMap Nominatim**.
+3. Ir a la pestaña **Ajustes** (o al panel desplegable de **Login**), alternar entre **Mock REST** y **ngrok / API**, pegar la URL del túnel (`https://xxxx.ngrok-free.app/api/v1/`) y presionar **"Aplicar y probar /health"** y **"Sincronizar"**.
+4. En terminal, ejecutar `./gradlew testDebugUnitTest` para demostrar que toda la suite (incluyendo las pruebas HTTP con `MockWebServer`) pasa al 100%.

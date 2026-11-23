@@ -157,4 +157,11 @@ class JefaturaViewModelTest {
         assertEquals(RendicionEntity.ESTADO_OBSERVADA, actual?.estado)
         assertEquals("Favor adjuntar detalle legible del proveedor", actual?.comentarioRevision)
     }
+
+    @Test
+    fun sincronizarConServidor_informaModoOfflineCuandoNoHayClienteRemoto() = runTest {
+        viewModel.sincronizarConServidor()
+        assertNotNull(viewModel.uiState.value.mensajeFeedback)
+        assertTrue(viewModel.uiState.value.mensajeFeedback!!.contains("offline"))
+    }
 }

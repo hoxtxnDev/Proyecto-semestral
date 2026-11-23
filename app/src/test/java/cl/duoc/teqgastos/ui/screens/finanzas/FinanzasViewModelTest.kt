@@ -2,12 +2,23 @@ package cl.duoc.teqgastos.ui.screens.finanzas
 
 import cl.duoc.teqgastos.data.local.entities.GastoEntity
 import cl.duoc.teqgastos.data.local.entities.RendicionEntity
+import cl.duoc.teqgastos.data.remote.api.TeqGastosApiService
+import cl.duoc.teqgastos.data.remote.core.ApiConfig
+import cl.duoc.teqgastos.data.remote.core.ApiRuntimeConfig
+import cl.duoc.teqgastos.data.remote.core.RetrofitClientFactory
+import cl.duoc.teqgastos.data.remote.datasource.TeqGastosRemoteDataSource
+import cl.duoc.teqgastos.data.remote.mock.TeqGastosMockInterceptor
 import cl.duoc.teqgastos.data.repository.FakeTeqGastosDao
 import cl.duoc.teqgastos.data.repository.TeqGastosRepository
 import cl.duoc.teqgastos.utils.MainDispatcherRule
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -90,5 +101,55 @@ class FinanzasViewModelTest {
 
         viewModel.alternarFiltroPagadas()
         assertTrue(viewModel.uiState.value.mostrarPagadas)
+    }
+
+    @Test
+    fun procesarCierreErpApi_marcaPagadaYObtieneLoteRemotoDesdeApiRest() = runTest {
+        ApiRuntimeConfig.resetDefaults()
+        ApiRuntimeConfig.setUseMockBackend(true)
+        val client = RetrofitClientFactory.createOkHttpClient(
+            interceptors = listOf(TeqGastosMockInterceptor()),
+            enableLogging = false
+        )
+        val apiService = RetrofitClientFactory.createRetrofit(
+            ApiConfig.TEQGASTOS_API_BASE_URL,
+            client
+        ).create(TeqGastosApiService::class.java)
+        val repoConApi = TeqGastosRepository(
+            dao = fakeDao,
+            teqGastosRemote = TeqGastosRemoteDataSource(apiService)
+        )
+        val vmConApi = FinanzasViewModel(repoConApi)
+
+        val rId = repoConApi.crearRendicion(
+            RendicionEntity(
+                id = 55,
+                tecnicoId = 1,
+                nombreTecnico = "Paula Díaz",
+                centroCosto = "CC-104",
+                medioPago = RendicionEntity.MEDIO_DINERO_PROPIO,
+                montoTotalClp = 18500.0,
+                estado = RendicionEntity.ESTADO_APROBADA
+            )
+        ).toInt()
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vmConApi.itemsFinanzas.collect {}
+        }
+
+        vmConApi.onCodigoPagoChange("PAG-2026-0099")
+        vmConApi.procesarCierreErpApi()
+
+        val state = withContext(Dispatchers.Default) {
+            withTimeout(5_000L) {
+                vmConApi.uiState.first { !it.isExporting && it.loteErpRemotoId != null }
+            }
+        }
+        assertNotNull("Debe confirmar el lote ERP remoto", state.loteErpRemotoId)
+        assertTrue(state.loteErpRemotoId!!.startsWith("ERP-LOTE-"))
+
+        val rendicionActualizada = repoConApi.obtenerRendicionPorId(rId).first()
+        assertEquals(RendicionEntity.ESTADO_PAGADA_ERP, rendicionActualizada?.estado)
+        collectJob.cancel()
     }
 }

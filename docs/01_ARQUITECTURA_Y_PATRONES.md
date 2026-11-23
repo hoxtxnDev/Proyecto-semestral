@@ -7,16 +7,19 @@
 
 ## 1. Patrones de Diseño Elegidos
 
-Para garantizar que **TeqGastos** sea escalable, mantenible, fácil de testear en Android Studio y adaptable entre **Android** e **iOS**, se seleccionó una combinación sinérgica de **6 patrones de diseño de ingeniería de software**:
+Para garantizar que **TeqGastos** sea escalable, mantenible, fácil de testear en Android Studio y adaptable entre **Android** e **iOS**, se seleccionó una combinación sinérgica de **9 patrones de diseño de ingeniería de software**:
 
 | # | Patrón de Diseño | Capa donde aplica | Archivo(s) Clave | Propósito Técnico en TeqGastos |
 | :---: | :--- | :--- | :--- | :--- |
-| **1** | **MVVM (Model-View-ViewModel)** | Presentación y Estado (`ui/`) | [`AuthViewModel.kt`](../app/src/main/java/cl/duoc/teqgastos/ui/screens/auth/AuthViewModel.kt), [`TecnicoViewModel.kt`](../app/src/main/java/cl/duoc/teqgastos/ui/screens/tecnico/TecnicoViewModel.kt), [`JefaturaViewModel.kt`](../app/src/main/java/cl/duoc/teqgastos/ui/screens/jefatura/JefaturaViewModel.kt), [`FinanzasViewModel.kt`](../app/src/main/java/cl/duoc/teqgastos/ui/screens/finanzas/FinanzasViewModel.kt) | Separa radicalmente la interfaz declarativa (`@Composable`) de la lógica de negocio y del estado de la pantalla, sobreviviendo a rotaciones y cambios de configuración. |
+| **1** | **MVVM (Model-View-ViewModel)** | Presentación y Estado (`ui/`) | [`AuthViewModel.kt`](../app/src/main/java/cl/duoc/teqgastos/ui/screens/auth/AuthViewModel.kt), [`TecnicoViewModel.kt`](../app/src/main/java/cl/duoc/teqgastos/ui/screens/tecnico/TecnicoViewModel.kt), [`JefaturaViewModel.kt`](../app/src/main/java/cl/duoc/teqgastos/ui/screens/jefatura/JefaturaViewModel.kt), [`FinanzasViewModel.kt`](../app/src/main/java/cl/duoc/teqgastos/ui/screens/finanzas/FinanzasViewModel.kt), [`ApiConfigViewModel.kt`](../app/src/main/java/cl/duoc/teqgastos/ui/screens/api/ApiConfigViewModel.kt) | Separa radicalmente la interfaz declarativa (`@Composable`) de la lógica de negocio y del estado de la pantalla, sobreviviendo a rotaciones y cambios de configuración. |
 | **2** | **Unidirectional Data Flow (UDF) + Observer (`StateFlow`)** | Estado Reactivo (`ui/`) | `MutableStateFlow` privado + `StateFlow` público consumido vía `collectAsStateWithLifecycle()` | Los eventos fluyen hacia arriba (`UI → ViewModel`) y el estado inmutable fluye hacia abajo (`ViewModel → UI`). Evita estados inconsistentes y condiciones de carrera. |
-| **3** | **Repository Pattern (Fuente Única de Verdad)** | Datos (`data/repository/`) | [`TeqGastosRepository.kt`](../app/src/main/java/cl/duoc/teqgastos/data/repository/TeqGastosRepository.kt) | Abstrae el origen de los datos (`Room DAO` local y la integración con **TeqRuta**). Los ViewModels nunca acceden directamente a SQLite. |
+| **3** | **Repository Pattern (Offline-First Single Source of Truth)** | Datos (`data/repository/`) | [`TeqGastosRepository.kt`](../app/src/main/java/cl/duoc/teqgastos/data/repository/TeqGastosRepository.kt) | Coordina Room SQLite como fuente única de verdad con 3 clientes Retrofit (`mindicador.cl`, `Nominatim`, `TeqGastos REST / ngrok`) y cola de sincronización `PENDIENTE_SYNC`. |
 | **4** | **Pure Domain Validator (Strategy / Reglas Desacopladas)** | Dominio (`domain/validators/`) | [`GastoValidator.kt`](../app/src/main/java/cl/duoc/teqgastos/domain/validators/GastoValidator.kt), [`AuthValidator.kt`](../app/src/main/java/cl/duoc/teqgastos/domain/validators/AuthValidator.kt) | Encapsula el 100% de las reglas de negocio y credenciales de TEQMED SPA en funciones puras Kotlin sin dependencias de Android (`Context` ni `Compose`), permitiendo pruebas unitarias instantáneas y reutilización directa en iOS (Kotlin Multiplatform). |
-| **5** | **Singleton Thread-Safe (`@Volatile` + `synchronized`)** | Persistencia (`data/local/`) | [`AppDatabase.kt`](../app/src/main/java/cl/duoc/teqgastos/data/local/AppDatabase.kt) | Garantiza una única instancia activa del motor SQLite/Room en toda la aplicación e inyecta los datos semilla (`SeedCallback`) en el primer arranque. |
-| **6** | **Factory Pattern (`ViewModelProvider.Factory`)** | Inyección de Dependencias (`ui/`) | `AuthViewModelFactory`, `TecnicoViewModelFactory`, `JefaturaViewModelFactory`, `FinanzasViewModelFactory` | Permite inyectar limpiamente `TeqGastosRepository` en cada `ViewModel` respetando el ciclo de vida de Jetpack Navigation. |
+| **5** | **Singleton Thread-Safe (`@Volatile` + `synchronized`)** | Persistencia (`data/local/`) | [`AppDatabase.kt`](../app/src/main/java/cl/duoc/teqgastos/data/local/AppDatabase.kt) | Garantiza una única instancia activa del motor SQLite/Room v2 (4 entidades incluyendo `indicadores_cache`) e inyecta los datos semilla (`SeedCallback`). |
+| **6** | **Factory Pattern + Manual DI Container** | Inyección de Dependencias (`data/di/`, `ui/`) | [`TeqGastosContainer.kt`](../app/src/main/java/cl/duoc/teqgastos/data/di/TeqGastosContainer.kt) + `*ViewModelFactory` | Construye una única instancia compartida de Room, OkHttp/Retrofit, `NetworkMonitor` y `TeqGastosRepository` inyectada en todos los ViewModels. |
+| **7** | **Interceptor Chain (Chain of Responsibility)** | Red (`data/remote/core/`, `data/remote/mock/`) | [`AuthInterceptor.kt`](../app/src/main/java/cl/duoc/teqgastos/data/remote/core/AuthInterceptor.kt), [`UserAgentInterceptor.kt`](../app/src/main/java/cl/duoc/teqgastos/data/remote/core/UserAgentInterceptor.kt), [`TeqGastosMockInterceptor.kt`](../app/src/main/java/cl/duoc/teqgastos/data/remote/mock/TeqGastosMockInterceptor.kt) | Inyecta JWT Bearer, `ngrok-skip-browser-warning: true`, `X-Request-Id`, cambio dinámico de URL base (ngrok) y soporte Mock local transparente. |
+| **8** | **DTO + Mapper Pattern** | Red (`data/remote/dto/`, `data/remote/mapper/`) | [`IndicadoresMapper.kt`](../app/src/main/java/cl/duoc/teqgastos/data/remote/mapper/IndicadoresMapper.kt), [`GeocodingMapper.kt`](../app/src/main/java/cl/duoc/teqgastos/data/remote/mapper/GeocodingMapper.kt), [`RendicionMapper.kt`](../app/src/main/java/cl/duoc/teqgastos/data/remote/mapper/RendicionMapper.kt) | Desacopla los contratos JSON (`@Serializable`) del esquema SQLite de Room y de los modelos puros de dominio. |
+| **9** | **Typed Result + Retry with Backoff** | Resiliencia (`data/remote/core/`) | [`ApiResult.kt`](../app/src/main/java/cl/duoc/teqgastos/data/remote/core/ApiResult.kt), [`SafeApiCall.kt`](../app/src/main/java/cl/duoc/teqgastos/data/remote/core/SafeApiCall.kt) | Mapea errores HTTP/red/serialización sin crashear la UI y reintenta únicamente fallos transitorios (`408`, `429`, `5xx`, timeouts). |
 
 ---
 
@@ -37,17 +40,20 @@ flowchart TD
         TecVM["TecnicoViewModel (StateFlow)"]
         JefVM["JefaturaViewModel (StateFlow)"]
         FinVM["FinanzasViewModel (StateFlow)"]
+        ApiVM["ApiConfigViewModel (Config ngrok / Sync)"]
     end
 
     subgraph DOMAIN["Capa de Dominio Puro (100% Kotlin Multiplatform Ready)"]
         AuthVal["AuthValidator.kt\n(Correo Corporativo y Contraseña)"]
         Validator["GastoValidator.kt\n(RUT, Folio, Plazo 5 días, Topes CLP, Conversor UF/USD, Motivo)"]
+        DomModels["TasasCambio / UbicacionResuelta / SyncEstado"]
     end
 
-    subgraph DATA["Capa de Datos y Hardware Nativo"]
-        Repo["TeqGastosRepository.kt\n(Single Source of Truth + Sincronización TeqRuta)"]
+    subgraph DATA["Capa de Datos, APIs REST y Hardware Nativo"]
+        Repo["TeqGastosRepository.kt\n(Offline-First Single Source of Truth + Sync Queue)"]
         Dao["TeqGastosDao.kt (Flows Reactivos SQLite)"]
-        RoomDB["AppDatabase.kt (Room v2 + SeedCallback)"]
+        RoomDB["AppDatabase.kt (Room v2 + indicadores_cache + SeedCallback)"]
+        Remote["Retrofit 2.11 + OkHttp 4.12 + Kotlinx Serialization\n(mindicador.cl · Nominatim · TeqGastos API / ngrok / Mock)"]
         Hardware["NativeResourcesHelper.kt (Cámara FileProvider + GPS FusedLocation)\nCsvExporter.kt (Exportación física ERP .CSV)"]
     end
 
@@ -55,6 +61,7 @@ flowchart TD
     Tecnico <-->|"Eventos / StateFlow"| TecVM
     Jefatura <-->|"Eventos / StateFlow"| JefVM
     Finanzas <-->|"Eventos / StateFlow"| FinVM
+    Components <-->|"Config ngrok / Health"| ApiVM
 
     AuthVM --> AuthVal
     TecVM --> Validator
@@ -65,8 +72,10 @@ flowchart TD
     TecVM --> Repo
     JefVM --> Repo
     FinVM --> Repo
+    ApiVM --> Repo
 
     Repo --> Dao
+    Repo --> Remote
     Dao --> RoomDB
     Tecnico --> Hardware
     FinVM --> Hardware

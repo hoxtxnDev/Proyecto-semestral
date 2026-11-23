@@ -33,7 +33,7 @@ object GeocodingMapper {
             dto.displayName
                 ?.split(",")
                 ?.take(2)
-                ?.joinToString(",") { it.trim() }
+                ?.joinToString(", ") { it.trim() }
                 ?.takeIf { it.isNotBlank() }
                 ?: UbicacionResuelta.fallback(latitudOriginal, longitudOriginal).direccionCorta
         }

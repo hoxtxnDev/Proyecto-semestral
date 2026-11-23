@@ -1,14 +1,31 @@
 package cl.duoc.teqgastos.ui.screens.auth
 
+import androidx.lifecycle.viewModelScope
 import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
+import cl.duoc.teqgastos.data.remote.api.TeqGastosApiService
+import cl.duoc.teqgastos.data.remote.core.ApiConfig
+import cl.duoc.teqgastos.data.remote.core.ApiRuntimeConfig
+import cl.duoc.teqgastos.data.remote.core.AuthInterceptor
+import cl.duoc.teqgastos.data.remote.core.InMemorySessionTokenProvider
+import cl.duoc.teqgastos.data.remote.core.RetrofitClientFactory
+import cl.duoc.teqgastos.data.remote.datasource.TeqGastosRemoteDataSource
+import cl.duoc.teqgastos.data.remote.mock.TeqGastosMockInterceptor
 import cl.duoc.teqgastos.data.repository.FakeTeqGastosDao
 import cl.duoc.teqgastos.data.repository.TeqGastosRepository
 import cl.duoc.teqgastos.utils.MainDispatcherRule
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -37,10 +54,17 @@ class AuthViewModelTest {
 
     @Before
     fun setUp() = runTest {
+        ApiRuntimeConfig.resetDefaults()
         fakeDao = FakeTeqGastosDao()
         repository = TeqGastosRepository(fakeDao)
         fakeDao.insertarUsuarios(listOf(usuarioTecnico))
         viewModel = AuthViewModel(repository)
+    }
+
+    @After
+    fun tearDown() {
+        viewModel.viewModelScope.cancel()
+        ApiRuntimeConfig.resetDefaults()
     }
 
     @Test
@@ -113,5 +137,40 @@ class AuthViewModelTest {
         val state = viewModel.uiState.value
         assertEquals("", state.email)
         assertNull(state.usuarioAutenticado)
+    }
+
+    @Test
+    fun iniciarSesionConApiJwt_activaSesionRemotaYLaRevocaAlCerrarSesion() = runTest {
+        ApiRuntimeConfig.resetDefaults()
+        ApiRuntimeConfig.setUseMockBackend(true)
+        val tokenProvider = InMemorySessionTokenProvider()
+        val client = RetrofitClientFactory.createOkHttpClient(
+            interceptors = listOf(AuthInterceptor(tokenProvider), TeqGastosMockInterceptor()),
+            enableLogging = false
+        )
+        val apiService = RetrofitClientFactory.createRetrofit(
+            ApiConfig.TEQGASTOS_API_BASE_URL,
+            client
+        ).create(TeqGastosApiService::class.java)
+
+        val repoConApi = TeqGastosRepository(
+            dao = fakeDao,
+            teqGastosRemote = TeqGastosRemoteDataSource(apiService),
+            tokenProvider = tokenProvider
+        )
+        val vmConApi = AuthViewModel(repoConApi)
+
+        vmConApi.seleccionarCredencialesDemo(PerfilDemo.TECNICO, autoIniciarSesion = true)
+        val stateAuth = withContext(Dispatchers.Default) {
+            withTimeout(5_000L) {
+                vmConApi.uiState.first { !it.isLoading && it.usuarioAutenticado != null }
+            }
+        }
+        assertTrue("Debe marcar sesión API JWT activa", stateAuth.sesionApiActiva)
+        assertNotNull(tokenProvider.getAccessToken())
+
+        vmConApi.cerrarSesion()
+        assertFalse("Al cerrar sesión debe limpiar el token JWT", tokenProvider.hasActiveToken.value)
+        vmConApi.viewModelScope.cancel()
     }
 }
