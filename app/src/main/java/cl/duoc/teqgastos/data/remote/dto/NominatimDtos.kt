@@ -10,6 +10,7 @@ import kotlinx.serialization.Serializable
 data class NominatimReverseDto(
     @SerialName("place_id")
     val placeId: Long? = null,
+    val name: String? = null,
     @SerialName("display_name")
     val displayName: String? = null,
     val lat: String? = null,

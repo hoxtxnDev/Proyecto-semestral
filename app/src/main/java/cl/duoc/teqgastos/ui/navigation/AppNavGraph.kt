@@ -6,7 +6,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -65,6 +67,7 @@ fun AppNavGraph(
     val authViewModel: AuthViewModel = viewModel(
         factory = AuthViewModelFactory(repository)
     )
+    val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
 
     val apiConfigViewModel: ApiConfigViewModel = viewModel(
         factory = ApiConfigViewModelFactory(repository)
@@ -108,7 +111,9 @@ fun AppNavGraph(
                     if (usuario.rol == UsuarioEntity.ROL_TECNICO) {
                         tecnicoViewModel.configurarTecnicoActivo(
                             tecnicoId = usuario.id,
-                            nombreTecnico = usuario.nombre.substringBefore(" (").trim()
+                            nombreTecnico = usuario.nombre.substringBefore(" (").trim(),
+                            email = usuario.email,
+                            centroCostoAutorizado = usuario.centroCostoAutorizado
                         )
                     }
                     val destino = when (usuario.rol) {
@@ -167,6 +172,12 @@ fun AppNavGraph(
                 },
                 onNavigateBack = {
                     navController.popBackStack()
+                },
+                onLogout = {
+                    authViewModel.cerrarSesion()
+                    navController.navigate(AppRoutes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
                 }
             )
         }
@@ -175,9 +186,18 @@ fun AppNavGraph(
             val jefaturaViewModel: JefaturaViewModel = viewModel(
                 factory = JefaturaViewModelFactory(repository)
             )
+            val usuarioActual = authUiState.usuarioAutenticado
+            val nombreJefatura = usuarioActual?.nombre?.substringBefore(" (")?.trim()?.takeIf { it.isNotBlank() } ?: "Andrea Soto"
+            val correoJefatura = usuarioActual?.email ?: "jefatura@teqmed.cl"
+            val inicialesJefatura = nombreJefatura.split(" ").filter { it.isNotBlank() }.take(2)
+                .joinToString("") { it.take(1).uppercase() }.ifEmpty { "AS" }
+
             JefaturaScreen(
                 viewModel = jefaturaViewModel,
                 apiConfigViewModel = apiConfigViewModel,
+                nombreUsuario = nombreJefatura,
+                correoUsuario = correoJefatura,
+                userInitials = inicialesJefatura,
                 onLogout = {
                     authViewModel.cerrarSesion()
                     navController.navigate(AppRoutes.LOGIN) {
@@ -191,9 +211,18 @@ fun AppNavGraph(
             val finanzasViewModel: FinanzasViewModel = viewModel(
                 factory = FinanzasViewModelFactory(repository)
             )
+            val usuarioActual = authUiState.usuarioAutenticado
+            val nombreFinanzas = usuarioActual?.nombre?.substringBefore(" (")?.trim()?.takeIf { it.isNotBlank() } ?: "Roberto Gómez"
+            val correoFinanzas = usuarioActual?.email ?: "finanzas@teqmed.cl"
+            val inicialesFinanzas = nombreFinanzas.split(" ").filter { it.isNotBlank() }.take(2)
+                .joinToString("") { it.take(1).uppercase() }.ifEmpty { "RG" }
+
             FinanzasScreen(
                 viewModel = finanzasViewModel,
                 apiConfigViewModel = apiConfigViewModel,
+                nombreUsuario = nombreFinanzas,
+                correoUsuario = correoFinanzas,
+                userInitials = inicialesFinanzas,
                 onLogout = {
                     authViewModel.cerrarSesion()
                     navController.navigate(AppRoutes.LOGIN) {

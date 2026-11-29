@@ -184,6 +184,9 @@ interface TeqGastosDao {
     @Query("SELECT * FROM rendiciones WHERE id = :rendicionId LIMIT 1")
     suspend fun obtenerRendicionPorIdSync(rendicionId: Int): RendicionEntity?
 
+    @Query("SELECT * FROM rendiciones WHERE remoteId = :remoteId LIMIT 1")
+    suspend fun obtenerRendicionPorRemoteIdSync(remoteId: String): RendicionEntity?
+
     @Query("SELECT * FROM gastos WHERE rendicionId = :rendicionId ORDER BY fechaGastoMillis DESC")
     suspend fun obtenerGastosPorRendicionSync(rendicionId: Int): List<GastoEntity>
 }

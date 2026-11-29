@@ -1,5 +1,6 @@
 package cl.duoc.teqgastos.data.repository
 
+import cl.duoc.teqgastos.data.local.entities.GastoEntity
 import cl.duoc.teqgastos.data.local.entities.RendicionEntity
 import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
 import cl.duoc.teqgastos.data.remote.api.MindicadorApiService
@@ -304,5 +305,158 @@ class TeqGastosApiRepositoryTest {
         val rendicionPagada = repository.obtenerRendicionPorId(rId).first()
         assertEquals(RendicionEntity.ESTADO_PAGADA_ERP, rendicionPagada?.estado)
         assertEquals("PAG-2026-0099", rendicionPagada?.codigoPagoFinanzas)
+    }
+
+    @Test
+    fun descargarRendicionesDesdeServidor_preservaGastosLocalesYNoPisaCambiosPendientesSync() = runTest {
+        networkMonitor.setOnline(false)
+        val rIdSincronizada = repository.crearRendicion(
+            RendicionEntity(
+                id = 10,
+                tecnicoId = 1,
+                nombreTecnico = "Carlos Muñoz",
+                centroCosto = "CC-104",
+                medioPago = RendicionEntity.MEDIO_FONDO_POR_RENDIR,
+                estado = RendicionEntity.ESTADO_PENDIENTE_JEFATURA
+            )
+        ).toInt()
+        repository.insertarGasto(
+            GastoEntity(
+                rendicionId = rIdSincronizada,
+                rutProveedor = "76.123.456-7",
+                folioBoleta = "44556",
+                fechaGastoMillis = 1_700_000_000_000L,
+                categoria = GastoEntity.CAT_ALIMENTACION,
+                moneda = GastoEntity.MONEDA_CLP,
+                montoOriginal = 14990.0,
+                montoConvertidoClp = 14990.0,
+                fotoUri = "content://boletas/local_foto.jpg",
+                latitud = -36.8270,
+                longitud = -73.0503,
+                direccionGps = "Centro, Concepción"
+            )
+        )
+        fakeDao.actualizarEstadoSincronizacion(
+            rendicionId = rIdSincronizada,
+            syncStatus = RendicionEntity.SYNC_SINCRONIZADO,
+            remoteId = "SRV-REND-10",
+            ultimaSincronizacionMillis = 1_700_000_000_000L
+        )
+
+        val rIdPendienteLocal = repository.crearRendicion(
+            RendicionEntity(
+                id = 11,
+                tecnicoId = 1,
+                nombreTecnico = "Carlos Muñoz",
+                centroCosto = "CC-104",
+                medioPago = RendicionEntity.MEDIO_FONDO_POR_RENDIR,
+                estado = RendicionEntity.ESTADO_APROBADA
+            )
+        ).toInt()
+
+        // Servidor devuelve resumen sin lista de gastos en #10 y estado viejo en #11
+        networkMonitor.setOnline(true)
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                [
+                  {
+                    "id": 10,
+                    "remote_id": "SRV-REND-10",
+                    "tecnico_id": 1,
+                    "nombre_tecnico": "Carlos Muñoz",
+                    "centro_costo": "CC-104",
+                    "medio_pago": "FONDO_POR_RENDIR",
+                    "fecha_creacion": 1700000000000,
+                    "monto_total_clp": 0.0,
+                    "estado": "APROBADA",
+                    "comentario_revision": "Aprobado en servidor",
+                    "gastos": []
+                  },
+                  {
+                    "id": 11,
+                    "remote_id": "SRV-REND-11",
+                    "tecnico_id": 1,
+                    "nombre_tecnico": "Carlos Muñoz",
+                    "centro_costo": "CC-104",
+                    "medio_pago": "FONDO_POR_RENDIR",
+                    "fecha_creacion": 1700000000000,
+                    "monto_total_clp": 0.0,
+                    "estado": "BORRADOR",
+                    "gastos": []
+                  }
+                ]
+                """.trimIndent()
+            )
+        )
+
+        val res = repository.descargarRendicionesDesdeServidor()
+        assertTrue(res is ApiResult.Success)
+
+        val gastosPreservados = repository.obtenerGastosPorRendicion(rIdSincronizada).first()
+        assertEquals("No debe eliminar gastos locales al fusionar cabecera remota", 1, gastosPreservados.size)
+        assertEquals("content://boletas/local_foto.jpg", gastosPreservados.first().fotoUri)
+
+        val rendicion10 = repository.obtenerRendicionPorId(rIdSincronizada).first()
+        assertEquals(RendicionEntity.ESTADO_APROBADA, rendicion10?.estado)
+        assertEquals(14990.0, rendicion10?.montoTotalClp ?: 0.0, 0.001)
+
+        val rendicion11 = repository.obtenerRendicionPorId(rIdPendienteLocal).first()
+        assertEquals("No debe pisar cambios offline pendientes de subir", RendicionEntity.ESTADO_APROBADA, rendicion11?.estado)
+    }
+
+    @Test
+    fun sincronizarPendientesConServidor_conRemoteIdExistente_ejecutaPatchEstadoSinDuplicarPost() = runTest {
+        networkMonitor.setOnline(false)
+        val rId = repository.crearRendicion(
+            RendicionEntity(
+                tecnicoId = 1,
+                nombreTecnico = "Carlos Muñoz",
+                centroCosto = "CC-104",
+                medioPago = RendicionEntity.MEDIO_FONDO_POR_RENDIR,
+                estado = RendicionEntity.ESTADO_PENDIENTE_JEFATURA
+            )
+        ).toInt()
+        fakeDao.actualizarEstadoSincronizacion(
+            rendicionId = rId,
+            syncStatus = RendicionEntity.SYNC_SINCRONIZADO,
+            remoteId = "SRV-NGROK-777",
+            ultimaSincronizacionMillis = 1_700_000_000_000L
+        )
+
+        // Jefatura aprueba estando offline -> queda PENDIENTE_SYNC pero conserva SRV-NGROK-777
+        repository.resolverRevisionJefatura(
+            rendicionId = rId,
+            nuevoEstado = RendicionEntity.ESTADO_APROBADA,
+            comentarioRevision = "Aprobado offline"
+        )
+        assertEquals(RendicionEntity.SYNC_PENDIENTE, repository.obtenerRendicionPorId(rId).first()?.syncStatus)
+
+        networkMonitor.setOnline(true)
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                {
+                  "id": 777,
+                  "remote_id": "SRV-NGROK-777",
+                  "tecnico_id": 1,
+                  "nombre_tecnico": "Carlos Muñoz",
+                  "centro_costo": "CC-104",
+                  "medio_pago": "FONDO_POR_RENDIR",
+                  "fecha_creacion": 1700000000000,
+                  "monto_total_clp": 0.0,
+                  "estado": "APROBADA",
+                  "comentario_revision": "Aprobado offline"
+                }
+                """.trimIndent()
+            )
+        )
+
+        val syncRes = repository.sincronizarPendientesConServidor()
+        assertTrue(syncRes is ApiResult.Success)
+        val req = server.takeRequest()
+        assertEquals("PATCH", req.method)
+        assertEquals("/rendiciones/777/estado", req.path)
+        assertEquals(RendicionEntity.SYNC_SINCRONIZADO, repository.obtenerRendicionPorId(rId).first()?.syncStatus)
     }
 }

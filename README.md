@@ -139,7 +139,8 @@ app/src/test/java/cl/duoc/teqgastos/               # Suite completa de Pruebas U
 │   │   ├── api/MindicadorApiServiceTest.kt        # MockWebServer: parsing UF/USD, headers y errores 500/JSON
 │   │   ├── api/NominatimApiServiceTest.kt         # MockWebServer: reverse geocoding, User-Agent y fallbacks
 │   │   ├── api/TeqGastosApiServiceTest.kt         # MockWebServer: ngrok-skip-browser-warning, DynamicBaseUrl y MockInterceptor
-│   │   └── mapper/RendicionMapperTest.kt          # Mappers bidireccionales DTO <-> Entity y TeqRuta
+│   │   ├── mapper/RendicionMapperTest.kt          # Mappers bidireccionales DTO <-> Entity y TeqRuta
+│   │   └── mapper/IndicadoresYGeocodingMapperTest.kt # Mappers mindicador.cl, Nominatim y SyncEstado
 │   └── repository/
 │       ├── FakeTeqGastosDao.kt                    # Double en memoria con soporte Room v2 (caché + sync)
 │       ├── TeqGastosRepositoryTest.kt             # Consultas por rol, anti-duplicidad y lotes ERP
@@ -164,7 +165,7 @@ app/src/test/java/cl/duoc/teqgastos/               # Suite completa de Pruebas U
 | **API `mindicador.cl`** | [`MindicadorApiServiceTest.kt`](app/src/test/java/cl/duoc/teqgastos/data/remote/api/MindicadorApiServiceTest.kt) | `MockWebServer`: parsing real de `UF` y `USD`, headers `User-Agent`/`Accept-Language`, fallback ante nulos, `HTTP 500` y JSON corrupto. |
 | **API `Nominatim` GPS** | [`NominatimApiServiceTest.kt`](app/src/test/java/cl/duoc/teqgastos/data/remote/api/NominatimApiServiceTest.kt) | `MockWebServer`: query params `lat`/`lon`/`format=jsonv2`, `User-Agent`, mapeo de calle+ciudad y fallback a `display_name`. |
 | **API `TeqGastos` + `ngrok`** | [`TeqGastosApiServiceTest.kt`](app/src/test/java/cl/duoc/teqgastos/data/remote/api/TeqGastosApiServiceTest.kt) | `MockWebServer`: verificación de `ngrok-skip-browser-warning: true`, `Authorization: Bearer`, `DynamicBaseUrlInterceptor`, y flujo completo sobre `TeqGastosMockInterceptor`. |
-| **Mappers DTO ↔ Entity** | [`RendicionMapperTest.kt`](app/src/test/java/cl/duoc/teqgastos/data/remote/mapper/RendicionMapperTest.kt) | Conversión bidireccional de Usuarios, Rendiciones (`remoteId`, `syncStatus`), Gastos (`direccionGps`) y TeqRuta. |
+| **Mappers DTO ↔ Entity** | [`RendicionMapperTest.kt`](app/src/test/java/cl/duoc/teqgastos/data/remote/mapper/RendicionMapperTest.kt)<br>[`IndicadoresYGeocodingMapperTest.kt`](app/src/test/java/cl/duoc/teqgastos/data/remote/mapper/IndicadoresYGeocodingMapperTest.kt) | Conversión bidireccional de Usuarios, Rendiciones (`remoteId`, `syncStatus`), Gastos (`direccionGps`), TeqRuta, tasas `mindicador.cl` y direcciones `Nominatim`. |
 | **Repositorio Offline-First** | [`TeqGastosRepositoryTest.kt`](app/src/test/java/cl/duoc/teqgastos/data/repository/TeqGastosRepositoryTest.kt)<br>[`TeqGastosApiRepositoryTest.kt`](app/src/test/java/cl/duoc/teqgastos/data/repository/TeqGastosApiRepositoryTest.kt) | Caché TTL de `mindicador.cl`, fallback offline, login híbrido JWT/Room, cola `PENDIENTE_SYNC` → `SINCRONIZADO`, anti-duplicidad y exportación ERP API. |
 | **Validadores de Dominio** | [`AuthValidatorTest.kt`](app/src/test/java/cl/duoc/teqgastos/domain/validators/AuthValidatorTest.kt)<br>[`GastoValidatorTest.kt`](app/src/test/java/cl/duoc/teqgastos/domain/validators/GastoValidatorTest.kt) | Correos corporativos, RUT chileno, folios numéricos, regla de 5 días, conversor multimoneda y topes por categoría. |
 | **ViewModels (Todos los Roles + API)** | [`ApiConfigViewModelTest.kt`](app/src/test/java/cl/duoc/teqgastos/ui/screens/api/ApiConfigViewModelTest.kt)<br>[`AuthViewModelTest.kt`](app/src/test/java/cl/duoc/teqgastos/ui/screens/auth/AuthViewModelTest.kt)<br>[`TecnicoViewModelTest.kt`](app/src/test/java/cl/duoc/teqgastos/ui/screens/tecnico/TecnicoViewModelTest.kt)<br>[`JefaturaViewModelTest.kt`](app/src/test/java/cl/duoc/teqgastos/ui/screens/jefatura/JefaturaViewModelTest.kt)<br>[`FinanzasViewModelTest.kt`](app/src/test/java/cl/duoc/teqgastos/ui/screens/finanzas/FinanzasViewModelTest.kt) | Configuración y `/health` de `ngrok`, sesión JWT, tasas dinámicas UF/USD, dirección GPS Nominatim, TeqRuta, auditoría de topes y cierre ERP API. |
@@ -190,7 +191,7 @@ app/src/test/java/cl/duoc/teqgastos/               # Suite completa de Pruebas U
    ```
 2. **Abrir en Android Studio:**
    - Seleccionar **File → Open** y elegir la carpeta raíz del proyecto.
-   - Usar **JDK 21** (integrado en Android Studio) y esperar la sincronización de **Gradle 8.12 (AGP 8.7.2 / Kotlin 2.0.21 / KSP)**.
+   - El proyecto incluye `gradle/gradle-daemon-jvm.properties` (`toolchainVersion=17`) + `foojay-resolver`, por lo que **Gradle 8.12 (AGP 8.7.2 / Kotlin 2.0.21 / KSP)** selecciona o descarga automáticamente un JDK 17 compatible incluso si el equipo tiene Java 25/26 por defecto.
 3. **Opcional — Configurar túnel `ngrok`:**
    - Agregar `TEQGASTOS_API_BASE_URL=https://xxxx.ngrok-free.app/api/v1/` en `local.properties`, o ingresarlo directamente en vivo dentro de la app (**Login** o **Ajustes**).
 4. **Ejecutar Pruebas Unitarias:**

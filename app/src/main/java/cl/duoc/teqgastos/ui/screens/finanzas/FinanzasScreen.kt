@@ -87,14 +87,17 @@ fun FinanzasScreen(
     viewModel: FinanzasViewModel,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
-    apiConfigViewModel: ApiConfigViewModel? = null
+    apiConfigViewModel: ApiConfigViewModel? = null,
+    nombreUsuario: String = "Roberto Gómez",
+    correoUsuario: String = "finanzas@teqmed.cl",
+    userInitials: String = "RG"
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val todosLosItems by viewModel.itemsFinanzas.collectAsStateWithLifecycle()
 
     val aprobadas = todosLosItems.filter { it.estado == RendicionEntity.ESTADO_APROBADA }
-    val listaBase = if (uiState.mostrarPagadas || aprobadas.isEmpty()) todosLosItems else aprobadas
+    val listaBase = if (uiState.mostrarPagadas) todosLosItems else aprobadas
     val listaFiltrada = listaBase.filter { item ->
         uiState.searchQuery.isBlank() ||
             item.nombreTecnico.contains(uiState.searchQuery, ignoreCase = true) ||
@@ -132,7 +135,7 @@ fun FinanzasScreen(
                     "Ajustes" -> "Adaptabilidad Android/iOS, parámetros de cambio y sesión."
                     else -> "Prepara los gastos aprobados para pago."
                 },
-                userInitials = "RG",
+                userInitials = userInitials,
                 searchQuery = uiState.searchQuery,
                 onSearchChange = viewModel::onSearchQueryChange,
                 onFilterClick = viewModel::alternarFiltroPagadas,
@@ -175,13 +178,46 @@ fun FinanzasScreen(
                     )
                 } else if (uiState.tabActiva == "Ajustes") {
                     TeqAjustesSection(
-                        nombreUsuario = "Roberto Gómez",
+                        nombreUsuario = nombreUsuario,
                         rolUsuario = "FINANZAS",
-                        correoUsuario = "finanzas@teqmed.cl",
+                        correoUsuario = correoUsuario,
                         onLogout = onLogout,
                         apiConfigViewModel = apiConfigViewModel
                     )
                 } else {
+                AnimatedVisibility(
+                    visible = uiState.mensajeExito != null && uiState.csvGenerado == null,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 13.dp),
+                        color = TeqApproveBg,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, TeqApproveText.copy(alpha = 0.25f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = TeqApproveText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = uiState.mensajeExito.orEmpty(),
+                                color = TeqApproveText,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
                 // =============================================================
                 // 1. TARJETA CONSOLIDADO DESEMBOLSO (.finance-total)
                 // =============================================================
@@ -223,7 +259,7 @@ fun FinanzasScreen(
                             }
                             Spacer(modifier = Modifier.width(9.dp))
                             Text(
-                                text = "LISTO PARA DESEMBOLSO",
+                                text = if (uiState.mostrarPagadas) "CONSOLIDADO FINANZAS" else "LISTO PARA DESEMBOLSO",
                                 color = Color.White.copy(alpha = 0.60f),
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -267,7 +303,11 @@ fun FinanzasScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "${listaFiltrada.size} rendiciones aprobadas",
+                                text = if (uiState.mostrarPagadas) {
+                                    "${listaFiltrada.size} rendición(es) (${aprobadas.size} por pagar)"
+                                } else {
+                                    "${listaFiltrada.size} rendición(es) aprobada(s)"
+                                },
                                 color = Color.White.copy(alpha = 0.70f),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold

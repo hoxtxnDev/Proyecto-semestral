@@ -91,9 +91,14 @@ object ApiRuntimeConfig {
     fun normalizarUrlBase(url: String): String? {
         val limpia = url.trim()
         if (limpia.isEmpty()) return null
+        val lower = limpia.lowercase()
         val conEsquema = when {
-            limpia.startsWith("https://") || limpia.startsWith("http://") -> limpia
-            limpia.contains(".ngrok") -> "https://$limpia"
+            lower.startsWith("https://") || lower.startsWith("http://") -> limpia
+            lower.contains(".ngrok") -> "https://$limpia"
+            lower.startsWith("localhost:") ||
+                lower.startsWith("localhost/") ||
+                lower.startsWith("127.0.0.1:") ||
+                lower.startsWith("10.0.2.2:") -> "http://$limpia"
             else -> return null
         }
         return if (conEsquema.endsWith("/")) conEsquema else "$conEsquema/"

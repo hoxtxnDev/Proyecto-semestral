@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
+import cl.duoc.teqgastos.domain.validators.GastoValidator
 import cl.duoc.teqgastos.ui.components.TeqBrand
 import cl.duoc.teqgastos.ui.components.TeqPrimaryButton
 import cl.duoc.teqgastos.ui.components.ValidatedTextField
@@ -463,7 +464,7 @@ fun LoginScreen(
                                             fontWeight = FontWeight.ExtraBold
                                         )
                                         Text(
-                                            text = apiState.backendUrlActiva,
+                                            text = "${apiState.backendUrlActiva} · UF ${GastoValidator.formatearClp(apiState.tasasCambio.valorUfClp)} · USD ${GastoValidator.formatearClp(apiState.tasasCambio.valorUsdClp)}",
                                             color = TeqMutedText,
                                             fontSize = 9.sp
                                         )

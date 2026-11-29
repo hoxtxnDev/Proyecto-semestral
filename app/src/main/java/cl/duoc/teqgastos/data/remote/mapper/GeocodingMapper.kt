@@ -26,8 +26,13 @@ object GeocodingMapper {
             ?: addr?.suburb
             ?: addr?.state
 
+        val referenciaPrincipal = calle.takeIf { it.isNotBlank() }
+            ?: dto.name?.trim()?.takeIf { it.isNotBlank() && !it.equals(localidad, ignoreCase = true) }
+            ?: addr?.neighbourhood?.trim()?.takeIf { it.isNotBlank() && !it.equals(localidad, ignoreCase = true) }
+            ?: addr?.suburb?.trim()?.takeIf { it.isNotBlank() && !it.equals(localidad, ignoreCase = true) }
+
         val direccionCorta = listOfNotNull(
-            calle.takeIf { it.isNotBlank() },
+            referenciaPrincipal,
             localidad?.takeIf { it.isNotBlank() }
         ).joinToString(", ").ifBlank {
             dto.displayName

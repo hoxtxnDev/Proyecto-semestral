@@ -41,9 +41,13 @@ enum class CategoriaGastoUi(
  * Incorpora tasas UF/USD dinámicas (`mindicador.cl`), dirección GPS (Nominatim) y estado de sincronización API/ngrok.
  */
 data class TecnicoUiState(
+    val nombreTecnicoActivo: String = "Carlos Muñoz",
+    val emailTecnicoActivo: String = "tecnico@teqmed.cl",
+    val inicialesTecnico: String = "CM",
     val rendicionSeleccionadaId: Int? = null,
     val centroCostoActivo: String = "CC-104 · Operaciones Concepción",
     val medioPagoActivo: String = RendicionEntity.MEDIO_FONDO_POR_RENDIR,
+    val mostrarSoloEditables: Boolean = false,
     val mostrarDialogoNuevaRendicion: Boolean = false,
     val nuevoCentroCostoInput: String = "CC-104 · Operaciones Concepción",
     val nuevoCentroCostoError: String? = null,
@@ -121,7 +125,11 @@ class TecnicoViewModel(
     )
 
     private val _uiState = MutableStateFlow(
-        TecnicoUiState(isOnline = repository.isOnline.value)
+        TecnicoUiState(
+            nombreTecnicoActivo = nombreTecnico,
+            inicialesTecnico = calcularIniciales(nombreTecnico),
+            isOnline = repository.isOnline.value
+        )
     )
     val uiState: StateFlow<TecnicoUiState> = _uiState.asStateFlow()
 
@@ -168,9 +176,43 @@ class TecnicoViewModel(
     /**
      * Actualiza el técnico activo cuando inicia sesión un usuario desde `AuthViewModel` / `AppNavGraph`.
      */
-    fun configurarTecnicoActivo(tecnicoId: Int, nombreTecnico: String) {
+    fun configurarTecnicoActivo(
+        tecnicoId: Int,
+        nombreTecnico: String,
+        email: String = "tecnico@teqmed.cl",
+        centroCostoAutorizado: String? = null
+    ) {
+        val nombreLimpio = nombreTecnico.trim().ifEmpty { "Carlos Muñoz" }
         activeTecnicoId = tecnicoId
-        activeNombreTecnico = nombreTecnico
+        activeNombreTecnico = nombreLimpio
+        _uiState.update { actual ->
+            actual.copy(
+                nombreTecnicoActivo = nombreLimpio,
+                emailTecnicoActivo = email.trim().ifEmpty { actual.emailTecnicoActivo },
+                inicialesTecnico = calcularIniciales(nombreLimpio),
+                centroCostoActivo = centroCostoAutorizado?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: actual.centroCostoActivo
+            )
+        }
+    }
+
+    fun alternarFiltroEditables() {
+        _uiState.update { it.copy(mostrarSoloEditables = !it.mostrarSoloEditables) }
+    }
+
+    fun limpiarMensajesFeedback() {
+        _uiState.update { it.copy(mensajeExito = null, mensajeErrorGeneral = null) }
+    }
+
+    private companion object {
+        fun calcularIniciales(nombre: String): String {
+            return nombre.trim()
+                .split(" ")
+                .filter { it.isNotBlank() }
+                .take(2)
+                .joinToString("") { it.take(1).uppercase() }
+                .ifEmpty { "CM" }
+        }
     }
 
     private fun aplicarTasasAlEstado(tasas: TasasCambio) {
@@ -423,7 +465,7 @@ class TecnicoViewModel(
                 direccionGps = null,
                 cargandoDireccionGps = false,
                 ubicacionCapturada = false,
-                tabActiva = "Rendiciones",
+                tabActiva = "Inicio",
                 mensajeExito = null,
                 mensajeErrorGeneral = null
             )
@@ -713,6 +755,9 @@ class TecnicoViewModel(
 
             _uiState.update {
                 TecnicoUiState(
+                    nombreTecnicoActivo = actual.nombreTecnicoActivo,
+                    emailTecnicoActivo = actual.emailTecnicoActivo,
+                    inicialesTecnico = actual.inicialesTecnico,
                     centroCostoActivo = actual.centroCostoActivo,
                     medioPagoActivo = actual.medioPagoActivo,
                     tasaUfClp = actual.tasaUfClp,

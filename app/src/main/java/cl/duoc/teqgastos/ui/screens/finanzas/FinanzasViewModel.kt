@@ -45,7 +45,7 @@ data class FinanzasUiState(
     val codigoPagoError: String? = null,
     val searchQuery: String = "",
     val mostrarPagadas: Boolean = false,
-    val tabActiva: String = "Reportes",
+    val tabActiva: String = "Inicio",
     val isExporting: Boolean = false,
     val resultadoCsvDialog: ResultadoExportacionCsv? = null,
     val csvGenerado: String? = null,
@@ -154,7 +154,16 @@ class FinanzasViewModel(
     }
 
     fun onTabSelected(tab: String) {
-        _uiState.update { it.copy(tabActiva = tab) }
+        _uiState.update {
+            it.copy(
+                tabActiva = tab,
+                mostrarPagadas = when (tab) {
+                    "Rendiciones" -> true
+                    "Inicio" -> false
+                    else -> it.mostrarPagadas
+                }
+            )
+        }
     }
 
     fun cerrarDialogoCsv() {
@@ -174,11 +183,9 @@ class FinanzasViewModel(
         }
 
         val aprobadas = itemsFinanzas.value.filter { it.estado == RendicionEntity.ESTADO_APROBADA }
-        val listaParaExportar = if (aprobadas.isNotEmpty()) aprobadas else itemsFinanzas.value
-
-        if (listaParaExportar.isEmpty()) {
+        if (aprobadas.isEmpty()) {
             _uiState.update {
-                it.copy(codigoPagoError = "No existen rendiciones aprobadas para exportar")
+                it.copy(codigoPagoError = "No existen rendiciones aprobadas pendientes para exportar")
             }
             return
         }
@@ -190,15 +197,11 @@ class FinanzasViewModel(
 
             val resultado = CsvExporter.generarArchivoCsvErp(
                 context = context,
-                items = listaParaExportar,
+                items = aprobadas,
                 codigoPagoErp = codigoLimpio
             )
 
-            val idsProcesar = if (aprobadas.isNotEmpty()) {
-                aprobadas.map { it.rendicionId }
-            } else {
-                listaParaExportar.map { it.rendicionId }
-            }
+            val idsProcesar = aprobadas.map { it.rendicionId }
 
             val respuestaApi = repository.exportarLoteErpApi(
                 rendicionIds = idsProcesar,
@@ -212,6 +215,8 @@ class FinanzasViewModel(
             _uiState.update {
                 it.copy(
                     isExporting = false,
+                    codigoPago = "",
+                    codigoPagoError = null,
                     mostrarPagadas = true,
                     resultadoCsvDialog = resultado,
                     csvGenerado = resultado.contenidoCsv,

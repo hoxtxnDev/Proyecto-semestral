@@ -121,6 +121,14 @@ class SafeApiCallTest {
             "http://10.0.2.2:8080/api/v1/",
             ApiRuntimeConfig.normalizarUrlBase("http://10.0.2.2:8080/api/v1")
         )
+        assertEquals(
+            "http://10.0.2.2:8080/api/v1/",
+            ApiRuntimeConfig.normalizarUrlBase("10.0.2.2:8080/api/v1")
+        )
+        assertEquals(
+            "http://localhost:8080/api/v1/",
+            ApiRuntimeConfig.normalizarUrlBase("localhost:8080/api/v1")
+        )
         assertNull(ApiRuntimeConfig.normalizarUrlBase("url-sin-esquema"))
 
         val configurado = ApiRuntimeConfig.configureBackendEndpoint(

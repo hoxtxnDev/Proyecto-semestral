@@ -103,7 +103,8 @@ fun FormularioGastoScreen(
     viewModel: TecnicoViewModel,
     onGastoGuardado: () -> Unit,
     onNavigateBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onLogout: (() -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -179,6 +180,7 @@ fun FormularioGastoScreen(
                 activeTab = "Rendiciones",
                 onTabSelected = { tab ->
                     if (tab != "Rendiciones") {
+                        viewModel.onTabSelected(tab)
                         onNavigateBack()
                     }
                 }
@@ -199,10 +201,10 @@ fun FormularioGastoScreen(
                 },
                 title = "Registrar gasto",
                 subtitle = "Completa los datos de tu comprobante con Cámara y GPS.",
-                userInitials = "CM",
-                searchQuery = uiState.searchQuery,
-                onSearchChange = viewModel::onSearchQueryChange,
-                onBack = onNavigateBack
+                userInitials = uiState.inicialesTecnico,
+                onNavigateUp = onNavigateBack,
+                showSearchBar = false,
+                onBack = onLogout ?: onNavigateBack
             )
 
             Column(

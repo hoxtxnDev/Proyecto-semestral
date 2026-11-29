@@ -1,5 +1,6 @@
 package cl.duoc.teqgastos.data.remote.api
 
+import cl.duoc.teqgastos.data.local.entities.GastoEntity
 import cl.duoc.teqgastos.data.local.entities.RendicionEntity
 import cl.duoc.teqgastos.data.remote.core.ApiConfig
 import cl.duoc.teqgastos.data.remote.core.ApiResult
@@ -10,6 +11,7 @@ import cl.duoc.teqgastos.data.remote.core.RetrofitClientFactory
 import cl.duoc.teqgastos.data.remote.datasource.TeqGastosRemoteDataSource
 import cl.duoc.teqgastos.data.remote.dto.CrearRendicionRequestDto
 import cl.duoc.teqgastos.data.remote.dto.ErpExportRequestDto
+import cl.duoc.teqgastos.data.remote.dto.GastoDto
 import cl.duoc.teqgastos.data.remote.mock.TeqGastosMockInterceptor
 import cl.duoc.teqgastos.utils.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -161,7 +163,7 @@ class TeqGastosApiServiceTest {
         assertEquals(4800.0, (teqRuta as ApiResult.Success).data.peajeClp, 0.001)
         assertEquals(22500.0, teqRuta.data.combustibleClp, 0.001)
 
-        // 6. Exportación ERP
+        // 6. Exportación ERP y actualización de estado en store Mock
         val erp = remote.exportarLoteErp(
             ErpExportRequestDto(
                 codigoPagoErp = "PAG-2026-0099",
@@ -172,5 +174,33 @@ class TeqGastosApiServiceTest {
         assertTrue(erp is ApiResult.Success)
         assertEquals("PROCESADO_OK", (erp as ApiResult.Success).data.estadoErp)
         assertEquals(1, erp.data.cantidadProcesada)
+
+        // 7. Registro y eliminación de gasto + filtrado por rol en MockInterceptor
+        val gastoCreado = remote.registrarGasto(
+            rendicionId = rendicionDto.id,
+            gasto = GastoDto(
+                rendicionId = rendicionDto.id,
+                rutProveedor = "76.123.456-7",
+                folioBoleta = "77441",
+                fechaGastoMillis = 1_700_000_000_000L,
+                categoria = GastoEntity.CAT_ALIMENTACION,
+                moneda = GastoEntity.MONEDA_CLP,
+                montoOriginal = 12500.0,
+                montoConvertidoClp = 12500.0
+            )
+        )
+        assertTrue(gastoCreado is ApiResult.Success)
+        val idGastoMock = (gastoCreado as ApiResult.Success).data.id
+
+        val listaFinanzas = remote.obtenerRendiciones(rol = "FINANZAS")
+        assertTrue(listaFinanzas is ApiResult.Success)
+        val rendicionesFinanzas = (listaFinanzas as ApiResult.Success).data
+        assertTrue(rendicionesFinanzas.all { it.estado == "APROBADA" || it.estado == "PAGADA_ERP" })
+        val rendicionActualizadaMock = rendicionesFinanzas.first { it.id == rendicionDto.id }
+        assertEquals(RendicionEntity.ESTADO_PAGADA_ERP, rendicionActualizadaMock.estado)
+        assertEquals(12500.0, rendicionActualizadaMock.montoTotalClp, 0.001)
+
+        val eliminado = remote.eliminarGasto(rendicionDto.id, idGastoMock)
+        assertTrue(eliminado is ApiResult.Success)
     }
 }

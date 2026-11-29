@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderOpen
@@ -53,6 +54,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -117,15 +119,36 @@ fun TecnicoHomeScreen(
     val gastosPorRendicion by viewModel.gastosPorRendicion.collectAsStateWithLifecycle()
 
     // Control local de qué tarjeta está expandida (por defecto la seleccionada o la más reciente)
-    var rendicionExpandidaId by remember(uiState.rendicionSeleccionadaId) {
+    var rendicionExpandidaId by remember {
         mutableStateOf(uiState.rendicionSeleccionadaId ?: rendiciones.firstOrNull()?.id)
+    }
+    var autoExpandInicialAplicado by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.rendicionSeleccionadaId) {
+        if (uiState.rendicionSeleccionadaId != null) {
+            rendicionExpandidaId = uiState.rendicionSeleccionadaId
+        }
+    }
+
+    LaunchedEffect(rendiciones.firstOrNull()?.id) {
+        if (!autoExpandInicialAplicado && rendiciones.isNotEmpty() && rendicionExpandidaId == null) {
+            rendicionExpandidaId = rendiciones.first().id
+            autoExpandInicialAplicado = true
+        }
     }
 
     val rendicionesFiltradas = rendiciones.filter { rendicion ->
-        uiState.searchQuery.isBlank() ||
+        val cumpleFiltroEstado = !uiState.mostrarSoloEditables ||
+            rendicion.estado == RendicionEntity.ESTADO_BORRADOR ||
+            rendicion.estado == RendicionEntity.ESTADO_OBSERVADA ||
+            rendicion.estado == RendicionEntity.ESTADO_PENDIENTE_JEFATURA
+
+        val cumpleBusqueda = uiState.searchQuery.isBlank() ||
             rendicion.centroCosto.contains(uiState.searchQuery, ignoreCase = true) ||
             rendicion.estado.contains(uiState.searchQuery, ignoreCase = true) ||
             rendicion.medioPago.contains(uiState.searchQuery, ignoreCase = true)
+
+        cumpleFiltroEstado && cumpleBusqueda
     }
 
     val todosLosGastosTecnico = remember(gastosPorRendicion) {
@@ -169,9 +192,10 @@ fun TecnicoHomeScreen(
                     "Ajustes" -> "Adaptabilidad Android/iOS, permisos nativos y sesión."
                     else -> "Gestiona carpetas, traslados TeqRuta y boletas con GPS."
                 },
-                userInitials = "CM",
+                userInitials = uiState.inicialesTecnico,
                 searchQuery = uiState.searchQuery,
                 onSearchChange = viewModel::onSearchQueryChange,
+                onFilterClick = viewModel::alternarFiltroEditables,
                 onBack = onLogout
             )
 
@@ -198,9 +222,9 @@ fun TecnicoHomeScreen(
 
                     "Ajustes" -> {
                         TeqAjustesSection(
-                            nombreUsuario = "Carlos Muñoz",
+                            nombreUsuario = uiState.nombreTecnicoActivo,
                             rolUsuario = "TÉCNICO",
-                            correoUsuario = "tecnico@teqmed.cl",
+                            correoUsuario = uiState.emailTecnicoActivo,
                             onLogout = onLogout,
                             apiConfigViewModel = apiConfigViewModel
                         )
@@ -296,8 +320,42 @@ fun TecnicoHomeScreen(
                             }
                         }
                         // =============================================================
-                        // 1. BANNER DE FEEDBACK REACTIVO (ÉXITO / IMPORTACIÓN TEQRUTA)
+                        // 1. BANNER DE FEEDBACK REACTIVO (ÉXITO / ERROR / TEQRUTA)
                         // =============================================================
+                        AnimatedVisibility(
+                            visible = uiState.mensajeErrorGeneral != null,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
+                        ) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 13.dp),
+                                color = TeqRejectBg,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, TeqRejectText.copy(alpha = 0.25f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(13.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = TeqRejectText,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = uiState.mensajeErrorGeneral.orEmpty(),
+                                        color = TeqRejectText,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
                         AnimatedVisibility(
                             visible = uiState.mensajeExito != null,
                             enter = fadeIn() + expandVertically(),

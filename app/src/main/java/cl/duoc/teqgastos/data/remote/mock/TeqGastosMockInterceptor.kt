@@ -1,5 +1,7 @@
 package cl.duoc.teqgastos.data.remote.mock
 
+import cl.duoc.teqgastos.data.local.entities.GastoEntity
+import cl.duoc.teqgastos.data.local.entities.RendicionEntity
 import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
 import cl.duoc.teqgastos.data.remote.core.ApiRuntimeConfig
 import cl.duoc.teqgastos.data.remote.core.RetrofitClientFactory
@@ -34,7 +36,8 @@ import okio.Buffer
  * Interceptor OkHttp de demostración autónoma para el contrato REST de `TeqGastosApiService`.
  *
  * - Cuando `isMockEnabled()` es `true` (por defecto en modo demo), procesa las solicitudes
- *   HTTP a través del pipeline real de Retrofit + OkHttp + AuthInterceptor + Kotlinx Serialization.
+ *   HTTP a través del pipeline real de Retrofit + OkHttp + AuthInterceptor + Kotlinx Serialization,
+ *   manteniendo estado coherente de rendiciones, gastos, traslados TeqRuta y cierres ERP.
  * - Cuando `isMockEnabled()` es `false` (ej. al conectar un túnel **ngrok** o un servidor REST externo
  *   en Ajustes o `local.properties`), delega íntegramente a `chain.proceed(request)` sin interferir.
  */
@@ -46,6 +49,7 @@ class TeqGastosMockInterceptor(
     private val jsonMediaType = "application/json; charset=UTF-8".toMediaType()
     private val rendicionSequence = AtomicInteger(100)
     private val gastoSequence = AtomicInteger(500)
+    private val teqRutaSequence = AtomicInteger(4020)
     private val rendicionesStore = ConcurrentHashMap<Int, RendicionDto>()
 
     private val demoUsers = listOf(
@@ -71,6 +75,134 @@ class TeqGastosMockInterceptor(
             centroCostoAutorizado = "CC-CORPORATIVO-ALL"
         )
     )
+
+    init {
+        inicializarDatosSemillaMock()
+    }
+
+    private fun inicializarDatosSemillaMock() {
+        val ahora = System.currentTimeMillis()
+        val semillas = listOf(
+            RendicionDto(
+                id = 1,
+                remoteId = "SRV-SEED-001",
+                tecnicoId = 1,
+                nombreTecnico = "Camila Torres",
+                centroCosto = "CC-104 · Operaciones Norte",
+                medioPago = RendicionEntity.MEDIO_FONDO_POR_RENDIR,
+                fechaCreacion = ahora - 36_000_000L,
+                montoTotalClp = 14990.0,
+                estado = RendicionEntity.ESTADO_PENDIENTE_JEFATURA,
+                gastos = listOf(
+                    GastoDto(
+                        id = 1,
+                        rendicionId = 1,
+                        rutProveedor = "17.982.341-2",
+                        folioBoleta = "008321",
+                        fechaGastoMillis = ahora - 36_000_000L,
+                        categoria = GastoEntity.CAT_ALIMENTACION,
+                        moneda = GastoEntity.MONEDA_CLP,
+                        montoOriginal = 14990.0,
+                        montoConvertidoClp = 14990.0,
+                        fotoUri = "content://teqgastos/boletas/IMG_3841.jpg",
+                        latitud = -36.8270,
+                        longitud = -73.0503,
+                        direccionGps = "Av. Bernardo O'Higgins, Concepción",
+                        origenTeqRuta = false
+                    )
+                )
+            ),
+            RendicionDto(
+                id = 2,
+                remoteId = "SRV-SEED-002",
+                tecnicoId = 1,
+                nombreTecnico = "Diego Soto",
+                centroCosto = "CC-104 · Operaciones Norte",
+                medioPago = RendicionEntity.MEDIO_TARJETA_CORPORATIVA,
+                fechaCreacion = ahora - 72_000_000L,
+                montoTotalClp = 58700.0,
+                estado = RendicionEntity.ESTADO_PENDIENTE_JEFATURA,
+                gastos = listOf(
+                    GastoDto(
+                        id = 2,
+                        rendicionId = 2,
+                        rutProveedor = "16.440.828-6",
+                        folioBoleta = "114209",
+                        fechaGastoMillis = ahora - 72_000_000L,
+                        categoria = GastoEntity.CAT_COMBUSTIBLE,
+                        moneda = GastoEntity.MONEDA_CLP,
+                        montoOriginal = 58700.0,
+                        montoConvertidoClp = 58700.0,
+                        fotoUri = "content://teqgastos/boletas/IMG_3842.jpg",
+                        latitud = -36.7952,
+                        longitud = -73.0631,
+                        direccionGps = "Autopista Concepción - Talcahuano",
+                        origenTeqRuta = false
+                    )
+                )
+            ),
+            RendicionDto(
+                id = 3,
+                remoteId = "SRV-SEED-003",
+                tecnicoId = 1,
+                nombreTecnico = "Martín Rojas",
+                centroCosto = "CC-MANT-CLINICO-01",
+                medioPago = RendicionEntity.MEDIO_FONDO_POR_RENDIR,
+                fechaCreacion = ahora - 86_400_000L,
+                montoTotalClp = 65000.0,
+                estado = RendicionEntity.ESTADO_PENDIENTE_JEFATURA,
+                gastos = listOf(
+                    GastoDto(
+                        id = 3,
+                        rendicionId = 3,
+                        rutProveedor = "18.223.901-4",
+                        folioBoleta = "003118",
+                        fechaGastoMillis = ahora - 86_400_000L,
+                        categoria = GastoEntity.CAT_ALOJAMIENTO,
+                        moneda = GastoEntity.MONEDA_CLP,
+                        montoOriginal = 65000.0,
+                        montoConvertidoClp = 65000.0,
+                        fotoUri = "content://teqgastos/boletas/IMG_3843.jpg",
+                        latitud = -36.8260,
+                        longitud = -73.0445,
+                        direccionGps = "Barros Arana, Concepción",
+                        origenTeqRuta = false
+                    )
+                )
+            ),
+            RendicionDto(
+                id = 4,
+                remoteId = "SRV-SEED-004",
+                tecnicoId = 1,
+                nombreTecnico = "Paula Díaz",
+                centroCosto = "CC-104 · Operaciones Norte",
+                medioPago = RendicionEntity.MEDIO_DINERO_PROPIO,
+                fechaCreacion = ahora - 120_000_000L,
+                montoTotalClp = 18500.0,
+                estado = RendicionEntity.ESTADO_APROBADA,
+                comentarioRevision = "Aprobado conforme a política de peajes TeqRuta",
+                gastos = listOf(
+                    GastoDto(
+                        id = 4,
+                        rendicionId = 4,
+                        rutProveedor = "19.118.220-1",
+                        folioBoleta = "006742",
+                        fechaGastoMillis = ahora - 120_000_000L,
+                        categoria = GastoEntity.CAT_PEAJE_ESTACIONAMIENTO,
+                        moneda = GastoEntity.MONEDA_CLP,
+                        montoOriginal = 18500.0,
+                        montoConvertidoClp = 18500.0,
+                        fotoUri = "content://teqgastos/boletas/IMG_3844.jpg",
+                        latitud = -36.8270,
+                        longitud = -73.0503,
+                        direccionGps = "Ruta del Itata, Región del Biobío",
+                        origenTeqRuta = true
+                    )
+                )
+            )
+        )
+        semillas.forEach { rendicionesStore[it.id] = it }
+    }
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -101,13 +233,7 @@ class TeqGastosMockInterceptor(
 
             method == "POST" && path.endsWith("/auth/login") -> handleLogin(request, bodyText)
 
-            method == "GET" && path.endsWith("/rendiciones") -> {
-                val estadoFiltro = request.url.queryParameter("estado")
-                val lista = rendicionesStore.values
-                    .filter { estadoFiltro.isNullOrBlank() || it.estado.equals(estadoFiltro, ignoreCase = true) }
-                    .sortedByDescending { it.fechaCreacion }
-                jsonResponse(request, 200, json.encodeToString(lista))
-            }
+            method == "GET" && path.endsWith("/rendiciones") -> handleListarRendiciones(request)
 
             method == "POST" && path.endsWith("/rendiciones") -> handleCrearRendicion(request, bodyText)
 
@@ -117,15 +243,8 @@ class TeqGastosMockInterceptor(
             method == "PATCH" && path.contains("/rendiciones/") && path.endsWith("/estado") ->
                 handleActualizarEstado(request, path, bodyText)
 
-            method == "DELETE" && path.contains("/rendiciones/") && path.contains("/gastos/") -> {
-                Response.Builder()
-                    .request(request)
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(204)
-                    .message("No Content")
-                    .body("".toResponseBody(jsonMediaType))
-                    .build()
-            }
+            method == "DELETE" && path.contains("/rendiciones/") && path.contains("/gastos/") ->
+                handleEliminarGasto(request, path)
 
             method == "GET" && path.endsWith("/teqruta/traslados/ultimo") -> handleTeqRuta(request)
 
@@ -142,6 +261,29 @@ class TeqGastosMockInterceptor(
                 )
             )
         }
+    }
+
+    private fun handleListarRendiciones(request: Request): Response {
+        val rolFiltro = request.url.queryParameter("rol")?.trim()?.uppercase(Locale.US)
+        val estadoFiltro = request.url.queryParameter("estado")?.trim()
+
+        val lista = rendicionesStore.values
+            .filter { dto ->
+                val pasaRol = when (rolFiltro) {
+                    UsuarioEntity.ROL_FINANZAS ->
+                        dto.estado == RendicionEntity.ESTADO_APROBADA ||
+                            dto.estado == RendicionEntity.ESTADO_PAGADA_ERP
+                    UsuarioEntity.ROL_JEFATURA ->
+                        dto.estado != RendicionEntity.ESTADO_BORRADOR
+                    else -> true
+                }
+                val pasaEstado = estadoFiltro.isNullOrBlank() ||
+                    dto.estado.equals(estadoFiltro, ignoreCase = true)
+                pasaRol && pasaEstado
+            }
+            .sortedByDescending { it.fechaCreacion }
+
+        return jsonResponse(request, 200, json.encodeToString(lista))
     }
 
     private fun handleLogin(request: Request, bodyText: String): Response {
@@ -184,6 +326,17 @@ class TeqGastosMockInterceptor(
     private fun handleCrearRendicion(request: Request, bodyText: String): Response {
         val req = json.decodeFromString<CrearRendicionRequestDto>(bodyText)
         val seqId = rendicionSequence.incrementAndGet()
+        val gastosNormalizados = req.gastos.map { g ->
+            g.copy(
+                id = if (g.id > 0) g.id else gastoSequence.incrementAndGet(),
+                rendicionId = seqId
+            )
+        }
+        val montoCalculado = if (gastosNormalizados.isNotEmpty()) {
+            gastosNormalizados.sumOf { it.montoConvertidoClp }
+        } else {
+            req.montoTotalClp
+        }
         val creada = RendicionDto(
             id = seqId,
             remoteId = "SRV-REND-$seqId",
@@ -192,9 +345,9 @@ class TeqGastosMockInterceptor(
             centroCosto = req.centroCosto,
             medioPago = req.medioPago,
             fechaCreacion = req.fechaCreacion,
-            montoTotalClp = req.montoTotalClp,
+            montoTotalClp = montoCalculado,
             estado = req.estado,
-            gastos = req.gastos
+            gastos = gastosNormalizados
         )
         rendicionesStore[seqId] = creada
         return jsonResponse(request, 201, json.encodeToString(creada))
@@ -208,7 +361,45 @@ class TeqGastosMockInterceptor(
             id = if (gastoReq.id > 0) gastoReq.id else gastoSequence.incrementAndGet(),
             rendicionId = rendicionId
         )
+
+        rendicionesStore[rendicionId]?.let { existente ->
+            val sinPrevio = existente.gastos.filterNot {
+                it.id == creado.id ||
+                    (it.rutProveedor.equals(creado.rutProveedor, ignoreCase = true) &&
+                        it.folioBoleta.equals(creado.folioBoleta, ignoreCase = true))
+            }
+            val nuevosGastos = sinPrevio + creado
+            rendicionesStore[rendicionId] = existente.copy(
+                gastos = nuevosGastos,
+                montoTotalClp = nuevosGastos.sumOf { it.montoConvertidoClp }
+            )
+        }
+
         return jsonResponse(request, 201, json.encodeToString(creado))
+    }
+
+    private fun handleEliminarGasto(request: Request, path: String): Response {
+        val match = Regex("/rendiciones/(\\d+)/gastos/(\\d+)").find(path)
+        val rendicionId = match?.groupValues?.get(1)?.toIntOrNull()
+        val gastoId = match?.groupValues?.get(2)?.toIntOrNull()
+
+        if (rendicionId != null && gastoId != null) {
+            rendicionesStore[rendicionId]?.let { existente ->
+                val restantes = existente.gastos.filterNot { it.id == gastoId }
+                rendicionesStore[rendicionId] = existente.copy(
+                    gastos = restantes,
+                    montoTotalClp = restantes.sumOf { it.montoConvertidoClp }
+                )
+            }
+        }
+
+        return Response.Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_1_1)
+            .code(204)
+            .message("No Content")
+            .body("".toResponseBody(jsonMediaType))
+            .build()
     }
 
     private fun handleActualizarEstado(request: Request, path: String, bodyText: String): Response {
@@ -220,7 +411,7 @@ class TeqGastosMockInterceptor(
             tecnicoId = 1,
             nombreTecnico = "Carlos Muñoz",
             centroCosto = "CC-104 · Operaciones Concepción",
-            medioPago = "FONDO_POR_RENDIR",
+            medioPago = RendicionEntity.MEDIO_FONDO_POR_RENDIR,
             fechaCreacion = System.currentTimeMillis(),
             montoTotalClp = 0.0,
             estado = req.nuevoEstado
@@ -236,9 +427,9 @@ class TeqGastosMockInterceptor(
 
     private fun handleTeqRuta(request: Request): Response {
         val ahora = System.currentTimeMillis()
-        val sufijo = (ahora % 10000L).toInt().coerceAtLeast(100)
+        val seq = teqRutaSequence.incrementAndGet()
         val dto = TeqRutaTrasladoDto(
-            codigoRuta = "TEQRUTA-BIO-$sufijo",
+            codigoRuta = "TEQRUTA-BIO-$seq",
             origen = "Base TEQMED Concepción",
             destino = "Hospital Las Higueras, Talcahuano",
             distanciaKm = 34.8,
@@ -246,8 +437,8 @@ class TeqGastosMockInterceptor(
             combustibleClp = 22500.0,
             rutPeaje = "76.543.210-K",
             rutCombustible = "99.520.000-7",
-            folioPeaje = "80$sufijo",
-            folioCombustible = "90$sufijo",
+            folioPeaje = "80$seq",
+            folioCombustible = "90$seq",
             latitud = NativeResourcesHelper.DEFAULT_LAT_CONCEPCION,
             longitud = NativeResourcesHelper.DEFAULT_LON_CONCEPCION,
             direccionGps = "Autopista Concepción - Talcahuano, Biobío",
@@ -258,6 +449,14 @@ class TeqGastosMockInterceptor(
 
     private fun handleErpExport(request: Request, bodyText: String): Response {
         val req = json.decodeFromString<ErpExportRequestDto>(bodyText)
+        req.rendicionIds.forEach { rendId ->
+            rendicionesStore[rendId]?.let { existente ->
+                rendicionesStore[rendId] = existente.copy(
+                    estado = RendicionEntity.ESTADO_PAGADA_ERP,
+                    codigoPagoFinanzas = req.codigoPagoErp
+                )
+            }
+        }
         val fechaIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date())
         val lote = ErpExportResponseDto(
             loteId = "ERP-LOTE-${System.currentTimeMillis() % 100000}",

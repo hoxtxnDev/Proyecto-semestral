@@ -114,7 +114,10 @@ fun JefaturaScreen(
     viewModel: JefaturaViewModel,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
-    apiConfigViewModel: ApiConfigViewModel? = null
+    apiConfigViewModel: ApiConfigViewModel? = null,
+    nombreUsuario: String = "Andrea Soto",
+    correoUsuario: String = "jefatura@teqmed.cl",
+    userInitials: String = "AS"
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val todasLasItems by viewModel.itemsEvaluacion.collectAsStateWithLifecycle()
@@ -165,7 +168,7 @@ fun JefaturaScreen(
                     "Ajustes" -> "Adaptabilidad Android/iOS, reglas corporativas y sesión."
                     else -> "Revisa los gastos, fotos, GPS y cumplimiento de topes."
                 },
-                userInitials = "AS",
+                userInitials = userInitials,
                 searchQuery = uiState.searchQuery,
                 onSearchChange = viewModel::onSearchQueryChange,
                 onFilterClick = viewModel::alternarFiltroPendientes,
@@ -192,9 +195,9 @@ fun JefaturaScreen(
                     )
                 } else if (uiState.tabActiva == "Ajustes") {
                     TeqAjustesSection(
-                        nombreUsuario = "Andrea Soto",
+                        nombreUsuario = nombreUsuario,
                         rolUsuario = "JEFATURA",
-                        correoUsuario = "jefatura@teqmed.cl",
+                        correoUsuario = correoUsuario,
                         onLogout = onLogout,
                         apiConfigViewModel = apiConfigViewModel
                     )

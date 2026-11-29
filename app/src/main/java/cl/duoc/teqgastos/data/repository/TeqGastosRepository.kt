@@ -22,6 +22,8 @@ import cl.duoc.teqgastos.data.remote.mapper.RendicionMapper
 import cl.duoc.teqgastos.domain.model.TasasCambio
 import cl.duoc.teqgastos.domain.model.UbicacionResuelta
 import cl.duoc.teqgastos.utils.NativeResourcesHelper
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -55,6 +57,16 @@ class TeqGastosRepository(
         tokenProvider?.hasActiveToken ?: MutableStateFlow(false)
 
     val apiRuntimeSettings: StateFlow<ApiRuntimeSettings> = ApiRuntimeConfig.settings
+
+    private val teqRutaFallbackSequence = AtomicInteger(5020)
+
+    private fun extraerIdRemoto(rendicion: RendicionEntity): Int {
+        val remote = rendicion.remoteId?.trim().orEmpty()
+        if (remote.isNotEmpty()) {
+            Regex("(\\d+)$").find(remote)?.groupValues?.get(1)?.toIntOrNull()?.let { return it }
+        }
+        return rendicion.id
+    }
 
     /**
      * Flujo reactivo de tasas UF/USD desde la caché local de Room (con fallback por defecto offline).
@@ -336,8 +348,12 @@ class TeqGastosRepository(
 
         val remote = teqGastosRemote
         if (remote != null && (ApiRuntimeConfig.useMockBackend || networkMonitor.isCurrentlyOnline())) {
-            val dto = RendicionMapper.gastoEntityToDto(gasto.copy(id = idGenerado.toInt()))
-            when (remote.registrarGasto(gasto.rendicionId, dto)) {
+            val rendicionLocal = dao.obtenerRendicionPorIdSync(gasto.rendicionId)
+            val idRemotoDestino = rendicionLocal?.let(::extraerIdRemoto) ?: gasto.rendicionId
+            val dto = RendicionMapper.gastoEntityToDto(
+                gasto.copy(id = idGenerado.toInt(), rendicionId = idRemotoDestino)
+            )
+            when (remote.registrarGasto(idRemotoDestino, dto)) {
                 is ApiResult.Success -> {
                     dao.actualizarEstadoSincronizacion(
                         rendicionId = gasto.rendicionId,
@@ -369,7 +385,9 @@ class TeqGastosRepository(
 
         val remote = teqGastosRemote
         if (remote != null && (ApiRuntimeConfig.useMockBackend || networkMonitor.isCurrentlyOnline())) {
-            remote.eliminarGasto(rendicionId = rendicionId, gastoId = gastoId)
+            val rendicionLocal = dao.obtenerRendicionPorIdSync(rendicionId)
+            val idRemotoDestino = rendicionLocal?.let(::extraerIdRemoto) ?: rendicionId
+            remote.eliminarGasto(rendicionId = idRemotoDestino, gastoId = gastoId)
         }
     }
 
@@ -427,7 +445,7 @@ class TeqGastosRepository(
 
     private fun crearTrasladoTeqRutaFallback(rendicionId: Int): List<GastoEntity> {
         val ahora = System.currentTimeMillis()
-        val sufijoFolio = (ahora % 10000L).toInt().coerceAtLeast(100)
+        val sufijoFolio = teqRutaFallbackSequence.incrementAndGet()
         return listOf(
             GastoEntity(
                 rendicionId = rendicionId,
@@ -464,6 +482,9 @@ class TeqGastosRepository(
 
     /**
      * Empuja hacia la API REST / ngrok todas las rendiciones marcadas como `PENDIENTE_SYNC` o `ERROR_SYNC`.
+     * - Si la rendición aún no tiene `remoteId`, la crea en el servidor (`POST /rendiciones`) con sus gastos.
+     * - Si ya cuenta con `remoteId`, sincroniza su estado/comentario/código ERP (`PATCH /rendiciones/{id}/estado`)
+     *   sin duplicar el registro remoto.
      */
     suspend fun sincronizarPendientesConServidor(): ApiResult<Int> {
         val remote = teqGastosRemote
@@ -484,27 +505,68 @@ class TeqGastosRepository(
         var ultimoError: ApiResult.Error? = null
 
         for (rendicion in pendientes) {
-            val gastos = dao.obtenerGastosPorRendicionSync(rendicion.id)
-            val request = RendicionMapper.rendicionEntityToCreateRequest(rendicion, gastos)
-            when (val res = remote.crearRendicion(request)) {
-                is ApiResult.Success -> {
-                    dao.actualizarEstadoSincronizacion(
-                        rendicionId = rendicion.id,
-                        syncStatus = RendicionEntity.SYNC_SINCRONIZADO,
-                        remoteId = res.data.remoteId ?: "SRV-REND-${res.data.id}",
-                        ultimaSincronizacionMillis = System.currentTimeMillis()
-                    )
-                    sincronizadas++
-                }
+            if (rendicion.remoteId.isNullOrBlank()) {
+                val gastos = dao.obtenerGastosPorRendicionSync(rendicion.id)
+                val request = RendicionMapper.rendicionEntityToCreateRequest(rendicion, gastos)
+                when (val res = remote.crearRendicion(request)) {
+                    is ApiResult.Success -> {
+                        val nuevoRemoteId = res.data.remoteId ?: "SRV-REND-${res.data.id}"
+                        if (rendicion.comentarioRevision != null || rendicion.codigoPagoFinanzas != null) {
+                            remote.actualizarEstadoRendicion(
+                                rendicionId = res.data.id,
+                                nuevoEstado = rendicion.estado,
+                                comentarioRevision = rendicion.comentarioRevision,
+                                codigoPagoFinanzas = rendicion.codigoPagoFinanzas
+                            )
+                        }
+                        dao.actualizarEstadoSincronizacion(
+                            rendicionId = rendicion.id,
+                            syncStatus = RendicionEntity.SYNC_SINCRONIZADO,
+                            remoteId = nuevoRemoteId,
+                            ultimaSincronizacionMillis = System.currentTimeMillis()
+                        )
+                        sincronizadas++
+                    }
 
-                is ApiResult.Error -> {
-                    dao.actualizarEstadoSincronizacion(
-                        rendicionId = rendicion.id,
-                        syncStatus = RendicionEntity.SYNC_ERROR,
-                        remoteId = null,
-                        ultimaSincronizacionMillis = System.currentTimeMillis()
+                    is ApiResult.Error -> {
+                        dao.actualizarEstadoSincronizacion(
+                            rendicionId = rendicion.id,
+                            syncStatus = RendicionEntity.SYNC_ERROR,
+                            remoteId = null,
+                            ultimaSincronizacionMillis = System.currentTimeMillis()
+                        )
+                        ultimoError = res
+                    }
+                }
+            } else {
+                val idRemoto = extraerIdRemoto(rendicion)
+                when (
+                    val res = remote.actualizarEstadoRendicion(
+                        rendicionId = idRemoto,
+                        nuevoEstado = rendicion.estado,
+                        comentarioRevision = rendicion.comentarioRevision,
+                        codigoPagoFinanzas = rendicion.codigoPagoFinanzas
                     )
-                    ultimoError = res
+                ) {
+                    is ApiResult.Success -> {
+                        dao.actualizarEstadoSincronizacion(
+                            rendicionId = rendicion.id,
+                            syncStatus = RendicionEntity.SYNC_SINCRONIZADO,
+                            remoteId = rendicion.remoteId,
+                            ultimaSincronizacionMillis = System.currentTimeMillis()
+                        )
+                        sincronizadas++
+                    }
+
+                    is ApiResult.Error -> {
+                        dao.actualizarEstadoSincronizacion(
+                            rendicionId = rendicion.id,
+                            syncStatus = RendicionEntity.SYNC_ERROR,
+                            remoteId = rendicion.remoteId,
+                            ultimaSincronizacionMillis = System.currentTimeMillis()
+                        )
+                        ultimoError = res
+                    }
                 }
             }
         }
@@ -521,7 +583,9 @@ class TeqGastosRepository(
     }
 
     /**
-     * Descarga rendiciones desde el backend REST / ngrok (`GET /rendiciones`) y actualiza Room.
+     * Descarga rendiciones desde el backend REST / ngrok (`GET /rendiciones`) y las fusiona de forma
+     * segura en Room sin disparar `ON DELETE CASCADE` sobre las boletas locales ni sobrescribir
+     * cambios offline pendientes de envío (`PENDIENTE_SYNC`).
      */
     suspend fun descargarRendicionesDesdeServidor(
         rol: String? = null,
@@ -538,13 +602,94 @@ class TeqGastosRepository(
             is ApiResult.Success -> {
                 val ahora = System.currentTimeMillis()
                 res.data.forEach { dto ->
-                    val entity = RendicionMapper.rendicionDtoToEntity(dto, ahoraMillis = ahora)
-                    val idLocal = dao.insertarRendicion(entity).toInt()
-                    dto.gastos.forEach { gastoDto ->
-                        dao.insertarGasto(RendicionMapper.gastoDtoToEntity(gastoDto, rendicionIdOverride = idLocal))
+                    val remoteKey = dto.remoteId?.takeIf { it.isNotBlank() } ?: "SRV-REND-${dto.id}"
+                    val porRemoteId = dao.obtenerRendicionPorRemoteIdSync(remoteKey)
+                    val porIdLocal = if (porRemoteId == null && dto.id > 0) {
+                        dao.obtenerRendicionPorIdSync(dto.id)?.takeIf { local ->
+                            local.remoteId.isNullOrBlank() || local.remoteId == remoteKey
+                        }
+                    } else {
+                        null
                     }
-                    if (dto.gastos.isNotEmpty()) {
-                        dao.recalcularMontoTotalRendicion(idLocal)
+                    val existente = porRemoteId ?: porIdLocal
+
+                    if (existente != null) {
+                        // Respeta la cola Offline-First: no sobrescribe cambios locales pendientes de subir
+                        if (existente.syncStatus != RendicionEntity.SYNC_PENDIENTE) {
+                            val gastosExistentes = dao.obtenerGastosPorRendicionSync(existente.id)
+                            var seInsertaronGastosNuevos = false
+                            dto.gastos.forEach { gastoDto ->
+                                val yaExisteEnRendicion = gastosExistentes.any { g ->
+                                    (gastoDto.id > 0 && g.id == gastoDto.id) ||
+                                        (g.rutProveedor.equals(gastoDto.rutProveedor.trim(), ignoreCase = true) &&
+                                            g.folioBoleta.equals(gastoDto.folioBoleta.trim(), ignoreCase = true) &&
+                                            abs(g.montoOriginal - gastoDto.montoOriginal) < 0.01)
+                                }
+                                if (!yaExisteEnRendicion) {
+                                    dao.insertarGasto(
+                                        RendicionMapper.gastoDtoToEntity(
+                                            dto = gastoDto.copy(id = 0),
+                                            rendicionIdOverride = existente.id
+                                        )
+                                    )
+                                    seInsertaronGastosNuevos = true
+                                }
+                            }
+
+                            val montoActualizado = if (gastosExistentes.isNotEmpty() && dto.gastos.isEmpty() && dto.montoTotalClp == 0.0) {
+                                existente.montoTotalClp
+                            } else {
+                                dto.montoTotalClp
+                            }
+
+                            dao.actualizarRendicion(
+                                existente.copy(
+                                    nombreTecnico = dto.nombreTecnico,
+                                    centroCosto = dto.centroCosto,
+                                    medioPago = dto.medioPago,
+                                    montoTotalClp = montoActualizado,
+                                    estado = dto.estado,
+                                    comentarioRevision = dto.comentarioRevision ?: existente.comentarioRevision,
+                                    codigoPagoFinanzas = dto.codigoPagoFinanzas ?: existente.codigoPagoFinanzas,
+                                    syncStatus = RendicionEntity.SYNC_SINCRONIZADO,
+                                    remoteId = remoteKey,
+                                    ultimaSincronizacionMillis = ahora
+                                )
+                            )
+
+                            if (seInsertaronGastosNuevos || dto.gastos.isNotEmpty()) {
+                                dao.recalcularMontoTotalRendicion(existente.id)
+                            }
+                        }
+                    } else {
+                        val idDisponible = if (dto.id > 0 && dao.obtenerRendicionPorIdSync(dto.id) == null) {
+                            dto.id
+                        } else {
+                            0
+                        }
+                        val nuevaEntity = RendicionMapper.rendicionDtoToEntity(
+                            dto = dto.copy(id = idDisponible, remoteId = remoteKey),
+                            ahoraMillis = ahora
+                        )
+                        val idLocal = dao.insertarRendicion(nuevaEntity).toInt()
+                        dto.gastos.forEach { gastoDto ->
+                            val yaExisteBoleta = dao.existeBoletaDuplicada(
+                                rutProveedor = gastoDto.rutProveedor,
+                                folioBoleta = gastoDto.folioBoleta,
+                                montoOriginal = gastoDto.montoOriginal
+                            )
+                            if (!yaExisteBoleta) {
+                                dao.insertarGasto(
+                                    RendicionMapper.gastoDtoToEntity(
+                                        dto = gastoDto.copy(id = 0),
+                                        rendicionIdOverride = idLocal
+                                    )
+                                )
+                            }
+                        }
+                        if (dto.gastos.isNotEmpty()) {
+                            dao.recalcularMontoTotalRendicion(idLocal)
+                        }
                     }
                 }
                 ApiResult.Success(
@@ -667,6 +812,9 @@ class TeqGastosRepository(
         codigoPagoErp: String,
         montoTotalClp: Double
     ): ApiResult<ErpExportResponseDto> {
+        val idsRemotos = rendicionIds.map { localId ->
+            dao.obtenerRendicionPorIdSync(localId)?.let(::extraerIdRemoto) ?: localId
+        }
         procesarPagoLoteFinanzas(rendicionIds = rendicionIds, codigoPagoFinanzas = codigoPagoErp)
 
         val remote = teqGastosRemote
@@ -674,7 +822,7 @@ class TeqGastosRepository(
             return remote.exportarLoteErp(
                 ErpExportRequestDto(
                     codigoPagoErp = codigoPagoErp,
-                    rendicionIds = rendicionIds,
+                    rendicionIds = idsRemotos,
                     montoTotalClp = montoTotalClp
                 )
             )
@@ -700,19 +848,22 @@ class TeqGastosRepository(
         codigoPagoFinanzas: String?
     ) {
         val remote = teqGastosRemote ?: return
+        val rendicionLocal = dao.obtenerRendicionPorIdSync(rendicionId)
         if (!ApiRuntimeConfig.useMockBackend && !networkMonitor.isCurrentlyOnline()) {
             dao.actualizarEstadoSincronizacion(
                 rendicionId = rendicionId,
                 syncStatus = RendicionEntity.SYNC_PENDIENTE,
-                remoteId = null,
+                remoteId = rendicionLocal?.remoteId,
                 ultimaSincronizacionMillis = System.currentTimeMillis()
             )
             return
         }
 
+        val idRemotoDestino = rendicionLocal?.let(::extraerIdRemoto) ?: rendicionId
+
         when (
             remote.actualizarEstadoRendicion(
-                rendicionId = rendicionId,
+                rendicionId = idRemotoDestino,
                 nuevoEstado = nuevoEstado,
                 comentarioRevision = comentarioRevision,
                 codigoPagoFinanzas = codigoPagoFinanzas
@@ -722,7 +873,7 @@ class TeqGastosRepository(
                 dao.actualizarEstadoSincronizacion(
                     rendicionId = rendicionId,
                     syncStatus = RendicionEntity.SYNC_SINCRONIZADO,
-                    remoteId = null,
+                    remoteId = rendicionLocal?.remoteId,
                     ultimaSincronizacionMillis = System.currentTimeMillis()
                 )
             }
@@ -731,7 +882,7 @@ class TeqGastosRepository(
                 dao.actualizarEstadoSincronizacion(
                     rendicionId = rendicionId,
                     syncStatus = RendicionEntity.SYNC_PENDIENTE,
-                    remoteId = null,
+                    remoteId = rendicionLocal?.remoteId,
                     ultimaSincronizacionMillis = System.currentTimeMillis()
                 )
             }

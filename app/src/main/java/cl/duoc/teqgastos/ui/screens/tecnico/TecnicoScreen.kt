@@ -24,6 +24,7 @@ fun TecnicoScreen(
             viewModel = viewModel,
             onGastoGuardado = { mostrarFormulario = false },
             onNavigateBack = { mostrarFormulario = false },
+            onLogout = onLogout,
             modifier = modifier
         )
     } else {

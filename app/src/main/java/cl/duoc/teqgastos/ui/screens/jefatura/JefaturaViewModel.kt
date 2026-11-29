@@ -182,7 +182,11 @@ class JefaturaViewModel(
         _uiState.update {
             it.copy(
                 tabActiva = tab,
-                mostrarSoloPendientes = (tab == "Inicio" || tab == "Rendiciones"),
+                mostrarSoloPendientes = when (tab) {
+                    "Rendiciones" -> false
+                    "Inicio" -> true
+                    else -> it.mostrarSoloPendientes
+                },
                 mensajeFeedback = null
             )
         }

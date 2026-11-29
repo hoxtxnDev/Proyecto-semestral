@@ -210,6 +210,10 @@ class FakeTeqGastosDao : TeqGastosDao {
         return rendicionesFlow.value.find { it.id == rendicionId }
     }
 
+    override suspend fun obtenerRendicionPorRemoteIdSync(remoteId: String): RendicionEntity? {
+        return rendicionesFlow.value.find { it.remoteId == remoteId }
+    }
+
     override suspend fun obtenerGastosPorRendicionSync(rendicionId: Int): List<GastoEntity> {
         return gastosFlow.value
             .filter { it.rendicionId == rendicionId }

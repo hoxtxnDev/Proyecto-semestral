@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -150,6 +151,43 @@ class FinanzasViewModelTest {
 
         val rendicionActualizada = repoConApi.obtenerRendicionPorId(rId).first()
         assertEquals(RendicionEntity.ESTADO_PAGADA_ERP, rendicionActualizada?.estado)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun estadoInicialYValidacionSinAprobadas_iniciaEnTabInicioYEvitaReprocesarPagadas() = runTest {
+        assertEquals("Finanzas debe iniciar en la vista principal de Reembolsos (Inicio)", "Inicio", viewModel.uiState.value.tabActiva)
+        assertFalse(viewModel.uiState.value.mostrarPagadas)
+
+        viewModel.onTabSelected("Rendiciones")
+        assertTrue(viewModel.uiState.value.mostrarPagadas)
+
+        viewModel.onTabSelected("Inicio")
+        assertFalse(viewModel.uiState.value.mostrarPagadas)
+
+        // Solo existe una rendición ya PAGADA_ERP (ninguna APROBADA pendiente)
+        repository.crearRendicion(
+            RendicionEntity(
+                id = 88,
+                tecnicoId = 1,
+                nombreTecnico = "Paula Díaz",
+                centroCosto = "CC-104",
+                medioPago = RendicionEntity.MEDIO_DINERO_PROPIO,
+                montoTotalClp = 18500.0,
+                estado = RendicionEntity.ESTADO_PAGADA_ERP,
+                codigoPagoFinanzas = "PAG-ANTERIOR"
+            )
+        )
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.itemsFinanzas.collect {}
+        }
+
+        viewModel.onCodigoPagoChange("PAG-2026-NUEVO")
+        viewModel.procesarCierreErpApi()
+
+        assertNotNull("Debe rechazar cierre ERP si no hay rendiciones APROBADA", viewModel.uiState.value.codigoPagoError)
+        assertEquals("PAG-ANTERIOR", repository.obtenerRendicionPorId(88).first()?.codigoPagoFinanzas)
         collectJob.cancel()
     }
 }

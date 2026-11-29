@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
@@ -126,6 +127,8 @@ fun TeqAppHeader(
     onSearchChange: (String) -> Unit = {},
     searchPlaceholder: String = "Buscar rendiciones...",
     onFilterClick: (() -> Unit)? = null,
+    onNavigateUp: (() -> Unit)? = null,
+    showSearchBar: Boolean = true,
     onBack: () -> Unit
 ) {
     val platformMode = TeqAdaptivePlatformState.mode
@@ -156,13 +159,47 @@ fun TeqAppHeader(
         )
 
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Fila superior: Brand + Selector Android/iOS + Botón Cerrar Sesión (Cambio de Rol)
+            // Fila superior: Brand / Volver + Selector Android/iOS + Botón Cerrar Sesión (Cambio de Rol)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TeqBrand(inverted = true)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (onNavigateUp != null) {
+                        Surface(
+                            onClick = onNavigateUp,
+                            shape = RoundedCornerShape(11.dp),
+                            color = Color.White.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f)),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Volver",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Volver",
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    } else {
+                        TeqBrand(inverted = true)
+                    }
+                }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -263,63 +300,67 @@ fun TeqAppHeader(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            if (showSearchBar) {
+                Spacer(modifier = Modifier.height(16.dp))
 
-            // Barra de búsqueda integrada (.search-box)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(45.dp)
-                    .clip(RoundedCornerShape(if (isIos) 16.dp else 13.dp))
-                    .background(Color.White.copy(alpha = 0.09f))
-                    .border(
-                        1.dp,
-                        Color.White.copy(alpha = 0.10f),
-                        RoundedCornerShape(if (isIos) 16.dp else 13.dp)
+                // Barra de búsqueda integrada (.search-box)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(45.dp)
+                        .clip(RoundedCornerShape(if (isIos) 16.dp else 13.dp))
+                        .background(Color.White.copy(alpha = 0.09f))
+                        .border(
+                            1.dp,
+                            Color.White.copy(alpha = 0.10f),
+                            RoundedCornerShape(if (isIos) 16.dp else 13.dp)
+                        )
+                        .padding(start = 14.dp, end = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Buscar",
+                        tint = Color.White.copy(alpha = 0.55f),
+                        modifier = Modifier.size(18.dp)
                     )
-                    .padding(start = 14.dp, end = 7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = "Buscar",
-                    tint = Color.White.copy(alpha = 0.55f),
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (searchQuery.isEmpty()) {
-                        Text(
-                            text = searchPlaceholder,
-                            color = Color.White.copy(alpha = 0.43f),
-                            fontSize = 12.sp
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = searchPlaceholder,
+                                color = Color.White.copy(alpha = 0.43f),
+                                fontSize = 12.sp
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = onSearchChange,
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = Color.White,
+                                fontSize = 12.sp
+                            ),
+                            cursorBrush = SolidColor(TeqTeal),
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchChange,
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            color = Color.White,
-                            fontSize = 12.sp
-                        ),
-                        cursorBrush = SolidColor(TeqTeal),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                Surface(
-                    onClick = { onFilterClick?.invoke() },
-                    shape = RoundedCornerShape(9.dp),
-                    color = Color.White.copy(alpha = 0.11f),
-                    modifier = Modifier.size(width = 34.dp, height = 32.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.FilterList,
-                            contentDescription = "Filtrar",
-                            tint = Color.White,
-                            modifier = Modifier.size(17.dp)
-                        )
+                    if (onFilterClick != null) {
+                        Surface(
+                            onClick = onFilterClick,
+                            shape = RoundedCornerShape(9.dp),
+                            color = Color.White.copy(alpha = 0.11f),
+                            modifier = Modifier.size(width = 34.dp, height = 32.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.FilterList,
+                                    contentDescription = "Filtrar",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }

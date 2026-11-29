@@ -188,4 +188,49 @@ class TecnicoViewModelTest {
         assertTrue(state.ubicacionCapturada)
         assertEquals("Concepción Centro, Biobío", state.direccionGps)
     }
+
+    @Test
+    fun prepararFormularioYEliminarGasto_mantienenEstadoDeNavegacionYMontoTotalCoherente() = runTest {
+        viewModel.configurarTecnicoActivo(
+            tecnicoId = 5,
+            nombreTecnico = "Camila Torres",
+            email = "camila@teqmed.cl",
+            centroCostoAutorizado = "CC-208 · Soporte Biomédico Sur"
+        )
+        assertEquals("CT", viewModel.uiState.value.inicialesTecnico)
+        assertEquals("Camila Torres", viewModel.uiState.value.nombreTecnicoActivo)
+
+        val rId = repository.crearRendicion(
+            RendicionEntity(
+                tecnicoId = 5,
+                nombreTecnico = "Camila Torres",
+                centroCosto = "CC-208",
+                medioPago = RendicionEntity.MEDIO_FONDO_POR_RENDIR
+            )
+        ).toInt()
+
+        viewModel.prepararFormularioParaRendicion(rId)
+        assertEquals("Inicio", viewModel.uiState.value.tabActiva)
+
+        val gastoId = repository.insertarGasto(
+            GastoEntity(
+                rendicionId = rId,
+                rutProveedor = "76.123.456-7",
+                folioBoleta = "3030",
+                fechaGastoMillis = System.currentTimeMillis(),
+                categoria = GastoEntity.CAT_ALIMENTACION,
+                moneda = GastoEntity.MONEDA_CLP,
+                montoOriginal = 12000.0,
+                montoConvertidoClp = 12000.0,
+                fotoUri = "content://foto.jpg"
+            )
+        ).toInt()
+        assertEquals(12000.0, repository.obtenerRendicionPorId(rId).first()?.montoTotalClp ?: 0.0, 0.001)
+
+        viewModel.eliminarGastoDeRendicion(gastoId, rId)
+        assertEquals(0.0, repository.obtenerRendicionPorId(rId).first()?.montoTotalClp ?: 0.0, 0.001)
+
+        viewModel.sincronizarConServidor()
+        assertNotNull("Sin cliente remoto debe informar mensajeErrorGeneral", viewModel.uiState.value.mensajeErrorGeneral)
+    }
 }

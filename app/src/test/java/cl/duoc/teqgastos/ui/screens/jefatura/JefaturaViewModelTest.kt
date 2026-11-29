@@ -164,4 +164,50 @@ class JefaturaViewModelTest {
         assertNotNull(viewModel.uiState.value.mensajeFeedback)
         assertTrue(viewModel.uiState.value.mensajeFeedback!!.contains("offline"))
     }
+
+    @Test
+    fun onTabSelectedYRechazoConMotivo_actualizanFiltrosYEstadoEnRoom() = runTest {
+        assertTrue(viewModel.uiState.value.mostrarSoloPendientes)
+
+        viewModel.onTabSelected("Rendiciones")
+        assertFalse("Pestaña Rendiciones en Jefatura debe mostrar historial completo", viewModel.uiState.value.mostrarSoloPendientes)
+
+        viewModel.onTabSelected("Inicio")
+        assertTrue("Pestaña Inicio en Jefatura debe filtrar pendientes", viewModel.uiState.value.mostrarSoloPendientes)
+
+        val rId = repository.crearRendicion(
+            RendicionEntity(
+                id = 9,
+                tecnicoId = 1,
+                nombreTecnico = "Martín Rojas",
+                centroCosto = "CC-104",
+                medioPago = RendicionEntity.MEDIO_FONDO_POR_RENDIR,
+                estado = RendicionEntity.ESTADO_PENDIENTE_JEFATURA
+            )
+        ).toInt()
+
+        val item = ItemEvaluacionJefatura(
+            rendicionId = rId,
+            nombreTecnico = "Martín Rojas",
+            iniciales = "MR",
+            centroCosto = "CC-104",
+            medioPago = RendicionEntity.MEDIO_FONDO_POR_RENDIR,
+            rutProveedorPrincipal = "76.123.456-7",
+            folioPrincipal = "F-909",
+            categoriaPrincipal = GastoEntity.CAT_ALOJAMIENTO,
+            montoTotalClp = 80000.0,
+            estado = RendicionEntity.ESTADO_PENDIENTE_JEFATURA,
+            comentarioRevision = null,
+            gastosAuditados = emptyList(),
+            todosCumplenTope = false
+        )
+
+        viewModel.abrirModalRevision(item, AccionRevisionJefatura.RECHAZAR)
+        viewModel.onComentarioModalChange("Excede tope corporativo de alojamiento")
+        viewModel.confirmarAccionModal()
+
+        val actualizada = repository.obtenerRendicionPorId(rId).first()
+        assertEquals(RendicionEntity.ESTADO_RECHAZADA, actualizada?.estado)
+        assertEquals("Excede tope corporativo de alojamiento", actualizada?.comentarioRevision)
+    }
 }
