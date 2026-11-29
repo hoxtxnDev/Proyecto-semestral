@@ -1,6 +1,7 @@
 package cl.duoc.teqgastos.data.remote.api
 
 import cl.duoc.teqgastos.data.remote.dto.ActualizarEstadoRequestDto
+import cl.duoc.teqgastos.data.remote.dto.ActualizarRendicionRequestDto
 import cl.duoc.teqgastos.data.remote.dto.ApiHealthDto
 import cl.duoc.teqgastos.data.remote.dto.CrearRendicionRequestDto
 import cl.duoc.teqgastos.data.remote.dto.ErpExportRequestDto
@@ -16,6 +17,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -46,6 +48,17 @@ interface TeqGastosApiService {
     suspend fun crearRendicion(
         @Body request: CrearRendicionRequestDto
     ): RendicionDto
+
+    @PUT("rendiciones/{id}")
+    suspend fun actualizarRendicion(
+        @Path("id") rendicionId: Int,
+        @Body request: ActualizarRendicionRequestDto
+    ): RendicionDto
+
+    @DELETE("rendiciones/{id}")
+    suspend fun eliminarRendicion(
+        @Path("id") rendicionId: Int
+    ): Response<Unit>
 
     @POST("rendiciones/{id}/gastos")
     suspend fun registrarGasto(

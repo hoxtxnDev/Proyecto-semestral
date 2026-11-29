@@ -14,6 +14,9 @@ object ApiConfig {
     val NOMINATIM_BASE_URL: String = BuildConfig.NOMINATIM_BASE_URL
     val TEQGASTOS_API_BASE_URL: String = BuildConfig.TEQGASTOS_API_BASE_URL
 
+    /** URL directa del emulador Android hacia el API Gateway Spring Boot local (:8080). */
+    const val SPRING_BOOT_EMULATOR_URL = "http://10.0.2.2:8080/api/v1/"
+
     const val USER_AGENT = "TeqGastos-Android/1.0 (contacto@teqmed.cl; TEQMED SPA)"
     const val CLIENT_APP_HEADER = "TeqGastos-Android"
     const val ACCEPT_LANGUAGE = "es-CL,es;q=0.9"

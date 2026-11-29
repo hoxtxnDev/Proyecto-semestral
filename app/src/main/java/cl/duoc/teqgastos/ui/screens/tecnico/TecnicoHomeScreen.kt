@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -543,6 +544,15 @@ fun TecnicoHomeScreen(
                                     onEnviarAJefatura = {
                                         viewModel.enviarRendicionAJefatura(rendicion.id)
                                     },
+                                    onEditarRendicion = {
+                                        viewModel.abrirDialogoEditarRendicion(rendicion)
+                                    },
+                                    onEliminarRendicion = {
+                                        if (rendicionExpandidaId == rendicion.id) {
+                                            rendicionExpandidaId = null
+                                        }
+                                        viewModel.eliminarRendicion(rendicion.id)
+                                    },
                                     onEliminarGasto = { gastoId ->
                                         viewModel.eliminarGastoDeRendicion(gastoId, rendicion.id)
                                     }
@@ -594,14 +604,22 @@ fun TecnicoHomeScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = "NUEVA CARPETA",
+                                    text = if (uiState.rendicionEditandoId != null) {
+                                        "EDITAR CARPETA #${uiState.rendicionEditandoId}"
+                                    } else {
+                                        "NUEVA CARPETA"
+                                    },
                                     color = TeqMutedText,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     letterSpacing = 1.3.sp
                                 )
                                 Text(
-                                    text = "Crear Rendición",
+                                    text = if (uiState.rendicionEditandoId != null) {
+                                        "Actualizar Rendición"
+                                    } else {
+                                        "Crear Rendición"
+                                    },
                                     color = TeqNavy,
                                     fontSize = 19.sp,
                                     fontWeight = FontWeight.ExtraBold
@@ -725,10 +743,18 @@ fun TecnicoHomeScreen(
                     Spacer(modifier = Modifier.height(18.dp))
 
                     TeqPrimaryButton(
-                        text = "Crear Carpeta de Rendición",
+                        text = if (uiState.rendicionEditandoId != null) {
+                            "Guardar Cambios (PUT API)"
+                        } else {
+                            "Crear Carpeta de Rendición"
+                        },
                         onClick = {
-                            viewModel.crearNuevaRendicion { nuevoId ->
-                                rendicionExpandidaId = nuevoId
+                            if (uiState.rendicionEditandoId != null) {
+                                viewModel.guardarEdicionRendicion()
+                            } else {
+                                viewModel.crearNuevaRendicion { nuevoId ->
+                                    rendicionExpandidaId = nuevoId
+                                }
                             }
                         }
                     )
@@ -750,6 +776,8 @@ private fun RendicionAnimatedCard(
     onAgregarGasto: () -> Unit,
     onImportarTeqRutaAqui: () -> Unit,
     onEnviarAJefatura: () -> Unit,
+    onEditarRendicion: () -> Unit,
+    onEliminarRendicion: () -> Unit,
     onEliminarGasto: (Int) -> Unit
 ) {
     val (bgColor, textColor) = when (rendicion.estado) {
@@ -1084,6 +1112,62 @@ private fun RendicionAnimatedCard(
                                 color = TeqNavy,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                }
+
+                if (permiteEdicion) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onEditarRendicion,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(34.dp),
+                            shape = RoundedCornerShape(9.dp),
+                            border = BorderStroke(1.dp, TeqBorder),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Editar carpeta",
+                                tint = TeqNavy,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Editar Carpeta",
+                                color = TeqNavy,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onEliminarRendicion,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(34.dp),
+                            shape = RoundedCornerShape(9.dp),
+                            border = BorderStroke(1.dp, TeqRejectText.copy(alpha = 0.4f)),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = "Eliminar carpeta",
+                                tint = TeqRejectText,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Eliminar Carpeta",
+                                color = TeqRejectText,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }

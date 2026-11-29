@@ -6,6 +6,7 @@ import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
 import cl.duoc.teqgastos.data.remote.core.ApiRuntimeConfig
 import cl.duoc.teqgastos.data.remote.core.RetrofitClientFactory
 import cl.duoc.teqgastos.data.remote.dto.ActualizarEstadoRequestDto
+import cl.duoc.teqgastos.data.remote.dto.ActualizarRendicionRequestDto
 import cl.duoc.teqgastos.data.remote.dto.ApiErrorResponseDto
 import cl.duoc.teqgastos.data.remote.dto.ApiHealthDto
 import cl.duoc.teqgastos.data.remote.dto.CrearRendicionRequestDto
@@ -237,6 +238,12 @@ class TeqGastosMockInterceptor(
 
             method == "POST" && path.endsWith("/rendiciones") -> handleCrearRendicion(request, bodyText)
 
+            method == "PUT" && Regex("/rendiciones/\\d+$").containsMatchIn(path) ->
+                handleEditarRendicion(request, path, bodyText)
+
+            method == "DELETE" && Regex("/rendiciones/\\d+$").containsMatchIn(path) ->
+                handleEliminarRendicion(request, path)
+
             method == "POST" && path.contains("/rendiciones/") && path.endsWith("/gastos") ->
                 handleRegistrarGasto(request, path, bodyText)
 
@@ -351,6 +358,44 @@ class TeqGastosMockInterceptor(
         )
         rendicionesStore[seqId] = creada
         return jsonResponse(request, 201, json.encodeToString(creada))
+    }
+
+    private fun handleEditarRendicion(request: Request, path: String, bodyText: String): Response {
+        val req = json.decodeFromString<ActualizarRendicionRequestDto>(bodyText)
+        val rendicionId = Regex("/rendiciones/(\\d+)$").find(path)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val existente = rendicionesStore[rendicionId] ?: RendicionDto(
+            id = rendicionId,
+            remoteId = "SRV-REND-$rendicionId",
+            tecnicoId = 1,
+            nombreTecnico = "Carlos Muñoz",
+            centroCosto = req.centroCosto,
+            medioPago = req.medioPago,
+            fechaCreacion = System.currentTimeMillis(),
+            montoTotalClp = 0.0,
+            estado = req.estado ?: RendicionEntity.ESTADO_BORRADOR
+        )
+        val editada = existente.copy(
+            centroCosto = req.centroCosto.ifBlank { existente.centroCosto },
+            medioPago = req.medioPago.ifBlank { existente.medioPago },
+            estado = req.estado ?: existente.estado,
+            comentarioRevision = req.comentarioRevision ?: existente.comentarioRevision
+        )
+        rendicionesStore[rendicionId] = editada
+        return jsonResponse(request, 200, json.encodeToString(editada))
+    }
+
+    private fun handleEliminarRendicion(request: Request, path: String): Response {
+        val rendicionId = Regex("/rendiciones/(\\d+)$").find(path)?.groupValues?.get(1)?.toIntOrNull()
+        if (rendicionId != null) {
+            rendicionesStore.remove(rendicionId)
+        }
+        return Response.Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_1_1)
+            .code(204)
+            .message("No Content")
+            .body("".toResponseBody(jsonMediaType))
+            .build()
     }
 
     private fun handleRegistrarGasto(request: Request, path: String, bodyText: String): Response {

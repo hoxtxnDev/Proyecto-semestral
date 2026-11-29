@@ -53,6 +53,17 @@ data class CrearRendicionRequestDto(
 )
 
 @Serializable
+data class ActualizarRendicionRequestDto(
+    @SerialName("centro_costo")
+    val centroCosto: String,
+    @SerialName("medio_pago")
+    val medioPago: String,
+    val estado: String? = null,
+    @SerialName("comentario_revision")
+    val comentarioRevision: String? = null
+)
+
+@Serializable
 data class ActualizarEstadoRequestDto(
     @SerialName("nuevo_estado")
     val nuevoEstado: String,

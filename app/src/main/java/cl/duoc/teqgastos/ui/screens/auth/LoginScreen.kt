@@ -529,6 +529,24 @@ fun LoginScreen(
                                             )
                                         }
                                     }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    OutlinedButton(
+                                        onClick = {
+                                            focusManager.clearFocus()
+                                            apiConfigViewModel.conectarSpringBootLocal()
+                                        },
+                                        enabled = !apiState.isTestingHealth,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, TeqTeal),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = "Conectar Microservicios Spring Boot (10.0.2.2:8080)",
+                                            color = TeqTealDark,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
                                     if (!apiState.healthMessage.isNullOrBlank()) {
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Surface(

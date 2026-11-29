@@ -49,6 +49,7 @@ data class TecnicoUiState(
     val medioPagoActivo: String = RendicionEntity.MEDIO_FONDO_POR_RENDIR,
     val mostrarSoloEditables: Boolean = false,
     val mostrarDialogoNuevaRendicion: Boolean = false,
+    val rendicionEditandoId: Int? = null,
     val nuevoCentroCostoInput: String = "CC-104 · Operaciones Concepción",
     val nuevoCentroCostoError: String? = null,
     val nuevoMedioPagoInput: String = RendicionEntity.MEDIO_FONDO_POR_RENDIR,
@@ -299,9 +300,22 @@ class TecnicoViewModel(
         _uiState.update {
             it.copy(
                 mostrarDialogoNuevaRendicion = true,
+                rendicionEditandoId = null,
                 nuevoCentroCostoInput = it.centroCostoActivo,
                 nuevoCentroCostoError = null,
                 nuevoMedioPagoInput = it.medioPagoActivo
+            )
+        }
+    }
+
+    fun abrirDialogoEditarRendicion(rendicion: RendicionEntity) {
+        _uiState.update {
+            it.copy(
+                mostrarDialogoNuevaRendicion = true,
+                rendicionEditandoId = rendicion.id,
+                nuevoCentroCostoInput = rendicion.centroCosto,
+                nuevoCentroCostoError = null,
+                nuevoMedioPagoInput = rendicion.medioPago
             )
         }
     }
@@ -310,6 +324,7 @@ class TecnicoViewModel(
         _uiState.update {
             it.copy(
                 mostrarDialogoNuevaRendicion = false,
+                rendicionEditandoId = null,
                 nuevoCentroCostoError = null
             )
         }
@@ -363,6 +378,55 @@ class TecnicoViewModel(
                 )
             }
             onCreated(nuevoId)
+        }
+    }
+
+    /**
+     * Operación UPDATE de CRUD: guarda los cambios de Centro de Costo y Medio de Pago
+     * en Room y en `PUT /rendiciones/{id}` del microservicio Spring Boot / ngrok / Mock.
+     */
+    fun guardarEdicionRendicion() {
+        val actual = _uiState.value
+        val idEditar = actual.rendicionEditandoId ?: return
+        val errorCc = GastoValidator.validarCentroCosto(actual.nuevoCentroCostoInput)
+        if (errorCc != null) {
+            _uiState.update { it.copy(nuevoCentroCostoError = errorCc) }
+            return
+        }
+
+        viewModelScope.launch {
+            repository.actualizarDatosRendicion(
+                rendicionId = idEditar,
+                nuevoCentroCosto = actual.nuevoCentroCostoInput.trim(),
+                nuevoMedioPago = actual.nuevoMedioPagoInput
+            )
+            _uiState.update {
+                it.copy(
+                    mostrarDialogoNuevaRendicion = false,
+                    rendicionEditandoId = null,
+                    centroCostoActivo = actual.nuevoCentroCostoInput.trim(),
+                    medioPagoActivo = actual.nuevoMedioPagoInput,
+                    mensajeExito = "Rendición #$idEditar actualizada (${actual.nuevoCentroCostoInput.trim()}).",
+                    mensajeErrorGeneral = null
+                )
+            }
+        }
+    }
+
+    /**
+     * Operación DELETE de CRUD: elimina una carpeta de rendición editable en Room
+     * y en `DELETE /rendiciones/{id}` del microservicio remoto.
+     */
+    fun eliminarRendicion(rendicionId: Int) {
+        viewModelScope.launch {
+            repository.eliminarRendicionCompleta(rendicionId)
+            _uiState.update { actual ->
+                actual.copy(
+                    rendicionSeleccionadaId = if (actual.rendicionSeleccionadaId == rendicionId) null else actual.rendicionSeleccionadaId,
+                    mensajeExito = "Rendición #$rendicionId eliminada correctamente.",
+                    mensajeErrorGeneral = null
+                )
+            }
         }
     }
 

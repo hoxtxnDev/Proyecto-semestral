@@ -1,202 +1,152 @@
-# 📱 TeqGastos — Sistema Móvil de Rendición de Gastos en Terreno (TEQMED SPA)
+# 📱 TeqGastos — Sistema Móvil y Microservicios de Rendición de Gastos en Terreno (TEQMED SPA)
 
-Aplicación móvil nativa para **Android (100% Kotlin + Jetpack Compose + Material Design 3)** con arquitectura **Offline-First + APIs REST (Retrofit 2.11, OkHttp 4.12, Kotlinx Serialization y Room v2)** desarrollada para digitalizar, auditar y reembolsar el flujo completo de **Rendición de Gastos en Terreno** de los técnicos de servicio de **TEQMED SPA** (Región del Biobío / Concepción).
+Aplicación móvil nativa para **Android (100% Kotlin + Jetpack Compose + Material Design 3)** integrada en tiempo real con **Microservicios propios en Spring Boot 3 (Java 17 + JPA + Base de Datos H2 persistente)** y **APIs REST externas (`mindicador.cl` y `OpenStreetMap Nominatim`)**, con persistencia **Offline-First en Room v2**, **115 pruebas unitarias (`JUnit 4 + MockK + MockWebServer`, 90,01% cobertura de líneas JaCoCo)** y **APK de producción firmado digitalmente con llave `.jks`**.
 
 ---
 
-## 👥 Integrantes del Equipo
+## 1. 🏷️ Nombre del Proyecto y Contexto de Negocio
 
-| Integrante | Rol en el Proyecto | Institución / Asignatura |
+- **Nombre del Proyecto:** **TeqGastos** (*Sistema Corporativo de Rendición, Auditoría y Reembolso de Gastos en Terreno*).
+- **Organización Caso de Estudio:** **TEQMED SPA** (Ingeniería Biomédica y Soporte Clínico en Hospitales del Sur de Chile — Sede Concepción, Región del Biobío).
+- **Asignatura:** `DSY1105 — Desarrollo de Aplicaciones Móviles` (Evaluación Parcial 4 y Defensa Individual Evaluación Parcial 5 — Duoc UC).
+
+---
+
+## 2. 👥 Integrantes del Equipo y Organización Colaborativa
+
+| Integrante | Rol Técnico y Módulos Desarrollados | Herramientas Colaborativas |
 | :--- | :--- | :--- |
-| **Horacio Navarrete** | Arquitectura MVVM, Persistencia Room v2, Capa de Red/APIs REST + ngrok, Recursos Nativos (Cámara/GPS) y Flujo Técnico / TeqRuta | Duoc UC — Desarrollo de Aplicaciones Móviles |
-| **Maximiliano Ojeda** | Diseño UI Jetpack Compose (Figma), Validaciones Desacopladas, Flujo Jefatura, Cierre Finanzas ERP y Pruebas Unitarias | Duoc UC — Desarrollo de Aplicaciones Móviles |
+| **Horacio Navarrete** | Arquitectura MVVM + `StateFlow`, Persistencia Room v2, Microservicios Spring Boot (`api-gateway`, `auth-service`, `rendiciones-service`, `teqruta-service`), Recursos Nativos (Cámara/GPS) y Firma Digital `.jks` / APK Release | GitHub (`hoxtxnDev/Proyecto-semestral`) + Tablero Kanban Trello |
+| **Maximiliano Ojeda** | Diseño UI Jetpack Compose (Material Design 3), Validaciones puras de Dominio (`GastoValidator`, `AuthValidator`), Flujo Jefatura, Microservicio `finanzas-erp-service`, Consumo APIs Externas y Pruebas Unitarias (`JUnit + MockK`) | GitHub (`hoxtxnDev/Proyecto-semestral`) + Tablero Kanban Trello |
 
 ---
 
-## 📚 Documentación de Ingeniería en Carpeta [`docs/`](docs/)
+## 3. ⚙️ Funcionalidades Principales y Operaciones CRUD Completas
 
-Toda la fundamentación arquitectónica, los 5 módulos de APIs, requerimientos y guía de pruebas se encuentra documentada en [`docs/`](docs/):
+La aplicación soporta **operaciones CRUD completas en tiempo real (`Create`, `Read`, `Update`, `Delete`)** conectadas tanto a la base local **Room SQLite** como a los **Microservicios Spring Boot**:
 
-1. 🏛️ [**`docs/01_ARQUITECTURA_Y_PATRONES.md`**](docs/01_ARQUITECTURA_Y_PATRONES.md) — Patrones de diseño (**MVVM, UDF + StateFlow, Repository Offline-First, Pure Domain Validator, Singleton Room v2, DI Container, Interceptor Chain, DTO/Mapper, Typed ApiResult**).
-2. 📋 [**`docs/02_REQUERIMIENTOS_RF_RNF.md`**](docs/02_REQUERIMIENTOS_RF_RNF.md) — Especificación completa de **Requerimientos Funcionales (`RF-01` a `RF-15`)** y **Requerimientos No Funcionales (`RNF-01` a `RNF-10`)**.
-3. 🔄 [**`docs/03_FLUJO_MVP_Y_TRAZABILIDAD_IEE.md`**](docs/03_FLUJO_MVP_Y_TRAZABILIDAD_IEE.md) — Máquina de estados de la rendición, secuencia End-to-End entre los 3 roles y matriz de cumplimiento de **Indicadores de Evaluación (`IE 2.1.1` a `IE 3.2.1`)**.
-4. 📱🍏 [**`docs/04_ADAPTABILIDAD_ANDROID_IOS_Y_GUIA_TESTING.md`**](docs/04_ADAPTABILIDAD_ANDROID_IOS_Y_GUIA_TESTING.md) — Adaptabilidad en vivo **Android (Material Design 3) / iOS (Cupertino HIG)**, paleta corporativa y **Guía Paso a Paso de Testing en Android Studio**.
-5. 🌐 [**`docs/05_ARQUITECTURA_APIS_Y_MODULOS.md`**](docs/05_ARQUITECTURA_APIS_Y_MODULOS.md) — Detalle técnico de los **5 Módulos de Implementación de APIs**, contratos REST, resiliencia Offline-First y arquitectura de red.
-6. 🚀 [**`docs/06_INSTRUCTIVO_NGROK_MICROSERVICIOS.md`**](docs/06_INSTRUCTIVO_NGROK_MICROSERVICIOS.md) — **Instructivo paso a paso para probar los microservicios con `ngrok`** (instalación, mapeo de microservicios/Gateway, contratos JSON exactos, pruebas `curl`, conexión en vivo desde la app, inspector `127.0.0.1:4040` y troubleshooting).
+### Operaciones CRUD Integradas (Frontend Móvil ↔ Microservicios Spring Boot ↔ BD H2)
+- **Create (`POST`):** Creación de carpetas de rendición (`POST /api/v1/rendiciones`), registro de boletas con foto y GPS (`POST /api/v1/rendiciones/{id}/gastos`), e importación automática de traslados TeqRuta.
+- **Read (`GET`):** Consulta reactiva de rendiciones filtradas por rol/estado (`GET /api/v1/rendiciones`), último traslado clínico (`GET /api/v1/teqruta/traslados/ultimo`), indicadores económicos y salud del backend (`GET /api/v1/health`).
+- **Update (`PUT` / `PATCH`):** Edición en vivo de Centro de Costo y Medio de Pago desde la tarjeta de carpeta (`PUT /api/v1/rendiciones/{id}`), más cambio de estado en flujo de aprobación y cierre contable (`PATCH /api/v1/rendiciones/{id}/estado`).
+- **Delete (`DELETE`):** Eliminación física de carpetas editables en cascada (`DELETE /api/v1/rendiciones/{id}`) y eliminación individual de boletas (`DELETE /api/v1/rendiciones/{id}/gastos/{gastoId}`).
 
----
+### Funcionalidades por Rol y Reglas Corporativas
 
-## 🌐 Implementación de APIs REST en 5 Módulos (Etapas)
+| Rol | Usuario Demo | Correo | Clave | Funcionalidades Clave |
+| :--- | :--- | :--- | :---: | :--- |
+| **TÉCNICO** | Carlos Muñoz | `tecnico@teqmed.cl` | `123456` | Crear, editar y eliminar carpetas; importar traslado **TeqRuta**; capturar **Foto con Cámara (`FileProvider`)** y **GPS + Dirección Nominatim**; convertir **UF/USD en vivo (`mindicador.cl`)**; validar RUT, folio único, plazo de 5 días y topes CLP; enviar a Jefatura. |
+| **JEFATURA** | Andrea Soto | `jefatura@teqmed.cl` | `123456` | Sincronizar bandeja con microservicio, auditar boletas con miniatura fotográfica, coordenadas GPS y cumplimiento automático de topes; **Aprobar**, **Observar** o **Rechazar** con comentario obligatorio validado. |
+| **FINANZAS** | Roberto Gómez | `finanzas@teqmed.cl` | `123456` | Filtrar rendiciones `APROBADA` vs histórico `PAGADA_ERP`, validar código de transferencia, ejecutar cierre contable contra `finanzas-erp-service` y exportar nómina física **`.CSV`** mediante `Intent.ACTION_SEND`. |
 
-El consumo y sincronización de APIs se implementó mediante **5 módulos arquitectónicos progresivos** (con 1 commit verificado por etapa):
-
-| Etapa | Módulo | Qué implementa |
-| :---: | :--- | :--- |
-| **1** | **Capa de Red Base y Seguridad (`data/remote/core/`)** | Permisos `INTERNET` + `ACCESS_NETWORK_STATE`, `network_security_config.xml` (HTTPS obligatorio + excepción local `localhost`/`10.0.2.2`), `RetrofitClientFactory` (Kotlinx Serialization + logging redactado solo en `DEBUG`), `ApiResult<T>`, `safeApiCall` con backoff exponencial, `AuthInterceptor` (JWT Bearer + `ngrok-skip-browser-warning: true`), `UserAgentInterceptor`, `DynamicBaseUrlInterceptor` y `NetworkMonitor`. |
-| **2** | **Modelos de Dominio, DTOs y Contratos Retrofit (`domain/model/`, `data/remote/dto/`, `api/`, `mapper/`)** | Modelos puros (`TasasCambio`, `UbicacionResuelta`, `SyncEstado`), DTOs `@Serializable` para **`mindicador.cl`**, **OpenStreetMap Nominatim** y **TeqGastos API** (Auth, Rendiciones, Gastos, TeqRuta, ERP, Health), contratos Retrofit y mappers desacoplados `DTO <-> Entity`. |
-| **3** | **Fuentes Remotas, Caché Room v2 y Offline-First (`data/remote/datasource/`, `mock/`, `data/di/`, `data/repository/`)** | Room v2 con tabla `indicadores_cache` (TTL 6h) y metadatos de sincronización (`syncStatus`, `remoteId`, `direccionGps`), `TeqGastosMockInterceptor` conmutable a servidor real / **ngrok**, contenedor DI [`TeqGastosContainer.kt`](app/src/main/java/cl/duoc/teqgastos/data/di/TeqGastosContainer.kt) y `TeqGastosRepository` Offline-First con cola `PENDIENTE_SYNC`. |
-| **4** | **Unificación de ViewModels para `ngrok` y UI Reactiva (`ui/`)** | Nuevo [`ApiConfigViewModel.kt`](app/src/main/java/cl/duoc/teqgastos/ui/screens/api/ApiConfigViewModel.kt) compartido en `AppNavGraph` junto a `AuthViewModel`, `TecnicoViewModel`, `JefaturaViewModel` y `FinanzasViewModel`. Integra tasas UF/USD en vivo en `FormularioGastoScreen`, dirección Nominatim junto al GPS, botones `Sync API` por rol, confirmación de lote ERP remoto y panel interactivo **ngrok / Mock REST** en Login y Ajustes. |
-| **5** | **Suite de Pruebas Unitarias con `MockWebServer` y Documentación (`app/src/test/`, `docs/`, `README.md`)** | Cobertura completa con OkHttp `MockWebServer` (parsing JSON, HTTP 200/201/401/500/503, reintentos, header `ngrok-skip-browser-warning`, enrutamiento dinámico de URL base, caché Room, fallback offline y ViewModels) más documentación actualizada. |
-
-### 🔗 Instructivo Rápido: Conectar Microservicios con `ngrok`
-
-> 📘 Ver guía completa con todos los contratos JSON, comandos `curl`, inspección en `http://127.0.0.1:4040` y troubleshooting en [**`docs/06_INSTRUCTIVO_NGROK_MICROSERVICIOS.md`**](docs/06_INSTRUCTIVO_NGROK_MICROSERVICIOS.md).
-
-1. **Levanta tus microservicios / API Gateway local** (ej. puerto `8080`) y abre el túnel HTTPS con **ngrok**:
-   ```bash
-   ngrok http 8080
-   ```
-2. **Verifica que el túnel responde JSON** antes de probar desde la app:
-   ```bash
-   curl -i -H "ngrok-skip-browser-warning: true" https://TU-SUBDOMINIO.ngrok-free.app/api/v1/health
-   ```
-3. **Conecta todos los ViewModels en vivo (sin recompilar):**
-   - Abre la tarjeta **"API REST: Mock Local Demo"** en [`LoginScreen.kt`](app/src/main/java/cl/duoc/teqgastos/ui/screens/auth/LoginScreen.kt) o ve a la pestaña **Ajustes → Integración APIs REST & ngrok** en cualquier rol.
-   - Pega tu URL (ej. `https://xxxx.ngrok-free.app/api/v1/`) y presiona **"Conectar ngrok"** / **"Aplicar y probar /health"**.
-4. **Opcional — Configurar por defecto vía `local.properties` (al compilar):**
-   ```properties
-   TEQGASTOS_API_BASE_URL=https://xxxx.ngrok-free.app/api/v1/
-   ```
-5. **Audita las llamadas en vivo:** abre `http://127.0.0.1:4040` en tu navegador para ver cada petición (`POST /auth/login`, `POST /rendiciones`, `PATCH /estado`, `GET /teqruta/traslados/ultimo`, `POST /finanzas/erp/exportar`) con sus headers automáticos (`ngrok-skip-browser-warning: true` y `Authorization: Bearer <JWT>`). Si el túnel se desconecta, la app continúa operando en modo **Offline-First** con Room v2 y sincroniza al presionar **Sync API**.
+**Topes Corporativos Validados Automáticamente en CLP (`GastoValidator`):**
+- **Alimentación (`ALIMENTACION`):** `$15.000 CLP`
+- **Peaje / Estacionamiento (`PEAJE_ESTACIONAMIENTO`):** `$25.000 CLP`
+- **Insumos de Emergencia (`INSUMOS`):** `$50.000 CLP`
+- **Combustible (`COMBUSTIBLE`):** `$60.000 CLP`
+- **Alojamiento (`ALOJAMIENTO`):** `$65.000 CLP`
 
 ---
 
-## 🏢 Descripción del Caso de Negocio: "TeqGastos - TEQMED SPA"
+## 4. 🌐 Endpoints Utilizados (APIs Externas y Microservicios Propios)
 
-**TEQMED SPA** es una empresa de ingeniería biomédica y soporte técnico en terreno cuyos especialistas realizan mantenciones preventivas y reparaciones de equipamiento clínico en hospitales y centros de salud del sur de Chile.
+### 4.1 APIs Externas Públicas (Consumidas con Retrofit 2.11 + Kotlinx Serialization)
 
-**TeqGastos** digitaliza de principio a fin las rendiciones de viáticos mediante:
-- Conversión en vivo de **UF** y **USD** vía `https://mindicador.cl/api` (con caché local Room y fallback offline).
-- Evidencia fotográfica con **Cámara Nativa (`FileProvider`)** y **GPS (`FusedLocationProviderClient`)** enriquecido con dirección postal real desde **OpenStreetMap Nominatim**.
-- Validación preventiva de RUT, folios únicos anti-duplicidad, antigüedad máxima de 5 días y topes por categoría.
-- Sincronización REST con **TeqRuta**, auditoría de **Jefatura** y cierre contable **Finanzas** (`.CSV` + `POST /finanzas/erp/exportar`).
+| API Externa | Método y Endpoint | Propósito en la App Móvil | Integración UI y Resiliencia |
+| :--- | :--- | :--- | :--- |
+| **Mindicador Chile** | `GET https://mindicador.cl/api` | Obtiene valores oficiales del día para **UF** y **Dólar Observado (USD)** en CLP. | Tarjeta en vivo en `FormularioGastoScreen` y `Ajustes` para convertir boletas en UF/USD antes de evaluar topes. Caché Room con TTL de 6h + fallback offline. |
+| **OpenStreetMap Nominatim** | `GET https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={lat}&lon={lon}` | Geocodificación inversa de coordenadas GPS del técnico a calle, barrio y ciudad. | Se muestra bajo el mapa/coordenadas en `FormularioGastoScreen` y en la auditoría de Jefatura sin interferir con los datos locales ni microservicios propios. |
 
----
+### 4.2 Microservicios Propios en Spring Boot 3.3.5 (`backend-microservicios/`)
 
-## 📏 Reglas de Negocio y Topes Corporativos Evaluados
+El backend propio está construido como proyecto multimódulo Maven con **Java 17, Spring Boot 3.3.5, Spring Data JPA y Bases de Datos H2 persistentes en disco** (con consolas web `/h2-console` habilitadas):
 
-| Categoría | Tope Máximo (CLP) | Validación Aplicada |
-| :--- | :---: | :--- |
-| **Alimentación** (`ALIMENTACION`) | `$15.000 CLP` | Conversión previa a CLP con tasa en vivo `mindicador.cl` (o respaldo offline) + tope |
-| **Alojamiento** (`ALOJAMIENTO`) | `$65.000 CLP` | Conversión previa a CLP + validación de tope |
-| **Peaje / Estacionamiento** (`PEAJE_ESTACIONAMIENTO`) | `$25.000 CLP` | Conversión previa a CLP + validación de tope |
-| **Combustible** (`COMBUSTIBLE`) | `$60.000 CLP` | Conversión previa a CLP + validación de tope |
-| **Insumos de Emergencia** (`INSUMOS`) | `$50.000 CLP` | Conversión previa a CLP + validación de tope |
-
----
-
-## 🔑 Credenciales de Prueba por Rol (Defensa en Vivo)
-
-La pantalla de inicio de sesión ([`LoginScreen.kt`](app/src/main/java/cl/duoc/teqgastos/ui/screens/auth/LoginScreen.kt)) incluye el **Selector Rápido de Rol** y el panel desplegable de conexión **Mock / ngrok**:
-
-| Rol | Usuario | Correo Electrónico | Contraseña | Funcionalidades Principales |
-| :--- | :--- | :--- | :--- | :--- |
-| **TÉCNICO** | Carlos Muñoz | `tecnico@teqmed.cl` | `123456` | Crear carpetas de rendición, **Importar Traslado TeqRuta (API/Offline)**, capturar **Foto con Cámara**, capturar **GPS + Dirección Nominatim**, convertir **UF/USD en vivo (`mindicador.cl`)**, sincronizar con servidor y enviar a Jefatura. |
-| **JEFATURA** | Andrea Soto | `jefatura@teqmed.cl` | `123456` | Sincronizar bandeja API, auditar rendiciones con desglose de fotos, coordenadas + dirección GPS y cumplimiento de topes; **Aprobar**, **Observar** o **Rechazar** vía `PATCH /rendiciones/{id}/estado`. |
-| **FINANZAS** | Roberto Gómez | `finanzas@teqmed.cl` | `123456` | Filtrar rendiciones `APROBADA`, sincronizar aprobaciones, registrar código de transferencia, notificar lote vía `POST /finanzas/erp/exportar` y **Exportar a ERP (`.CSV`)** con `Intent.ACTION_SEND`. |
+| Módulo Spring Boot | Puerto | Base de Datos Activa | Endpoints Expuestos (vía API Gateway `:8080`) |
+| :--- | :---: | :--- | :--- |
+| **`api-gateway`** | `:8080` | — (Gateway MVC) | Punto único para la app Android (`http://10.0.2.2:8080/api/v1/` o túnel `ngrok`). Expone `GET /api/v1/health` y enruta hacia `:8081`–`:8084`. |
+| **`auth-service`** | `:8081` | `jdbc:h2:file:./data/teqgastos_auth_db` | `POST /api/v1/auth/login` (emite token JWT y perfil por rol)<br>`GET /api/v1/auth/usuarios`<br>`GET /api/v1/auth/health` |
+| **`rendiciones-service`** | `:8082` | `jdbc:h2:file:./data/teqgastos_rendiciones_db` | `GET /api/v1/rendiciones?rol={rol}&estado={estado}` (**Read**)<br>`GET /api/v1/rendiciones/{id}` (**Read**)<br>`POST /api/v1/rendiciones` (**Create**)<br>`PUT /api/v1/rendiciones/{id}` (**Update** Centro Costo / Medio Pago)<br>`PATCH /api/v1/rendiciones/{id}/estado` (**Update** Flujo Jefatura / Finanzas)<br>`DELETE /api/v1/rendiciones/{id}` (**Delete** carpeta + cascada)<br>`POST /api/v1/rendiciones/{id}/gastos` (**Create** boleta)<br>`DELETE /api/v1/rendiciones/{id}/gastos/{gastoId}` (**Delete** boleta) |
+| **`teqruta-service`** | `:8083` | `jdbc:h2:file:./data/teqgastos_teqruta_db` | `GET /api/v1/teqruta/traslados/ultimo?tecnicoId={id}`<br>`GET /api/v1/teqruta/traslados` |
+| **`finanzas-erp-service`** | `:8084` | `jdbc:h2:file:./data/teqgastos_finanzas_erp_db` | `POST /api/v1/finanzas/erp/exportar` (registra lote contable e invoca inter-servicio `PATCH` sobre `rendiciones-service` para marcar `PAGADA_ERP`)<br>`GET /api/v1/finanzas/erp/lotes` |
 
 ---
 
-## 📂 Estructura de Paquetes del Proyecto
+## 5. 🚀 Pasos para Ejecutar el Proyecto Completo
 
-```text
-app/src/main/java/cl/duoc/teqgastos/
-├── MainActivity.kt                                # Inicializa TeqGastosContainer y monta AppNavGraph
-├── data/
-│   ├── di/TeqGastosContainer.kt                   # Contenedor DI unificado (Room v2 + 3 clientes Retrofit + ngrok)
-│   ├── local/
-│   │   ├── AppDatabase.kt                         # Room Database v2 + SeedCallback
-│   │   ├── dao/TeqGastosDao.kt                    # Flows reactivos, anti-duplicados, caché UF/USD y Sync Queue
-│   │   └── entities/                              # UsuarioEntity, RendicionEntity, GastoEntity, IndicadorCacheEntity
-│   ├── remote/
-│   │   ├── core/                                  # ApiResult, SafeApiCall, ApiConfig/ApiRuntimeConfig, AuthInterceptor,
-│   │   │                                          # UserAgentInterceptor, SessionTokenProvider, NetworkMonitor, RetrofitClientFactory
-│   │   ├── dto/                                   # MindicadorDtos, NominatimDtos, TeqGastosApiDtos (@Serializable)
-│   │   ├── api/                                   # MindicadorApiService, NominatimApiService, TeqGastosApiService
-│   │   ├── mapper/                                # IndicadoresMapper, GeocodingMapper, RendicionMapper
-│   │   ├── datasource/                            # IndicadoresRemoteDataSource, GeocodingRemoteDataSource, TeqGastosRemoteDataSource
-│   │   └── mock/TeqGastosMockInterceptor.kt       # Interceptor REST demo autónomo (se desactiva al conectar ngrok)
-│   └── repository/TeqGastosRepository.kt          # Fuente única de verdad Offline-First + sincronización APIs
-├── domain/
-│   ├── model/                                     # TasasCambio, UbicacionResuelta, SyncStatus
-│   └── validators/                                # AuthValidator, GastoValidator
-├── ui/
-│   ├── components/                                # TeqFigmaComponents, ValidatedTextField, TeqAdaptiveSections (Panel API/ngrok)
-│   ├── navigation/AppNavGraph.kt                  # Grafo Compose con ApiConfigViewModel y Repository compartidos
-│   ├── screens/
-│   │   ├── api/ApiConfigViewModel.kt              # Control central de URL ngrok, /health, tasas en vivo y Sync global
-│   │   ├── auth/                                  # AuthViewModel + LoginScreen (con panel rápido ngrok)
-│   │   ├── tecnico/                               # TecnicoViewModel + TecnicoHomeScreen + FormularioGastoScreen
-│   │   ├── jefatura/                              # JefaturaViewModel + JefaturaScreen
-│   │   └── finanzas/                              # FinanzasViewModel + FinanzasScreen
-│   └── theme/TeqTheme.kt                          # Tokens visuales corporativos Figma
-└── utils/                                         # NativeResourcesHelper (Cámara/GPS) + CsvExporter
-
-app/src/test/java/cl/duoc/teqgastos/               # Suite completa de Pruebas Unitarias (JUnit 4 + Coroutines + MockWebServer)
-├── data/
-│   ├── remote/
-│   │   ├── core/SafeApiCallTest.kt                # Reintentos backoff, mapeo HTTP/Red/JSON, URLs ngrok y JWT provider
-│   │   ├── api/MindicadorApiServiceTest.kt        # MockWebServer: parsing UF/USD, headers y errores 500/JSON
-│   │   ├── api/NominatimApiServiceTest.kt         # MockWebServer: reverse geocoding, User-Agent y fallbacks
-│   │   ├── api/TeqGastosApiServiceTest.kt         # MockWebServer: ngrok-skip-browser-warning, DynamicBaseUrl y MockInterceptor
-│   │   ├── mapper/RendicionMapperTest.kt          # Mappers bidireccionales DTO <-> Entity y TeqRuta
-│   │   └── mapper/IndicadoresYGeocodingMapperTest.kt # Mappers mindicador.cl, Nominatim y SyncEstado
-│   └── repository/
-│       ├── FakeTeqGastosDao.kt                    # Double en memoria con soporte Room v2 (caché + sync)
-│       ├── TeqGastosRepositoryTest.kt             # Consultas por rol, anti-duplicidad y lotes ERP
-│       └── TeqGastosApiRepositoryTest.kt          # Caché TTL mindicador, login JWT/offline, cola PENDIENTE_SYNC -> SINCRONIZADO
-├── domain/validators/                             # AuthValidatorTest, GastoValidatorTest
-├── ui/screens/
-│   ├── api/ApiConfigViewModelTest.kt              # Validación URL ngrok, prueba /health, tasas en vivo y sync global
-│   ├── auth/AuthViewModelTest.kt                  # Login offline + JWT API y revocación al cerrar sesión
-│   ├── tecnico/TecnicoViewModelTest.kt            # Formulario, tasas dinámicas, Nominatim GPS, TeqRuta y duplicados
-│   ├── jefatura/JefaturaViewModelTest.kt          # Auditoría de topes, resoluciones y sync API
-│   └── finanzas/FinanzasViewModelTest.kt          # Consolidado, cierre ERP API con lote remoto y filtros
-└── utils/MainDispatcherRule.kt                    # Regla JUnit 4 para Dispatchers.Main en pruebas de ViewModels
-```
-
----
-
-## 🧪 Suite de Pruebas Unitarias (Kotlin + `MockWebServer`)
-
-| Componente Evaluado | Archivo(s) de Prueba | Casos Verificados |
-| :--- | :--- | :--- |
-| **Core de Red y `ngrok`** | [`SafeApiCallTest.kt`](app/src/test/java/cl/duoc/teqgastos/data/remote/core/SafeApiCallTest.kt) | `ApiResult`, no-reintento en `HTTP 401`, recuperación con backoff en `HTTP 503` / `IOException`, `SerializationException`, detección/normalización de URLs `ngrok` y `InMemorySessionTokenProvider`. |
-| **API `mindicador.cl`** | [`MindicadorApiServiceTest.kt`](app/src/test/java/cl/duoc/teqgastos/data/remote/api/MindicadorApiServiceTest.kt) | `MockWebServer`: parsing real de `UF` y `USD`, headers `User-Agent`/`Accept-Language`, fallback ante nulos, `HTTP 500` y JSON corrupto. |
-| **API `Nominatim` GPS** | [`NominatimApiServiceTest.kt`](app/src/test/java/cl/duoc/teqgastos/data/remote/api/NominatimApiServiceTest.kt) | `MockWebServer`: query params `lat`/`lon`/`format=jsonv2`, `User-Agent`, mapeo de calle+ciudad y fallback a `display_name`. |
-| **API `TeqGastos` + `ngrok`** | [`TeqGastosApiServiceTest.kt`](app/src/test/java/cl/duoc/teqgastos/data/remote/api/TeqGastosApiServiceTest.kt) | `MockWebServer`: verificación de `ngrok-skip-browser-warning: true`, `Authorization: Bearer`, `DynamicBaseUrlInterceptor`, y flujo completo sobre `TeqGastosMockInterceptor`. |
-| **Mappers DTO ↔ Entity** | [`RendicionMapperTest.kt`](app/src/test/java/cl/duoc/teqgastos/data/remote/mapper/RendicionMapperTest.kt)<br>[`IndicadoresYGeocodingMapperTest.kt`](app/src/test/java/cl/duoc/teqgastos/data/remote/mapper/IndicadoresYGeocodingMapperTest.kt) | Conversión bidireccional de Usuarios, Rendiciones (`remoteId`, `syncStatus`), Gastos (`direccionGps`), TeqRuta, tasas `mindicador.cl` y direcciones `Nominatim`. |
-| **Repositorio Offline-First** | [`TeqGastosRepositoryTest.kt`](app/src/test/java/cl/duoc/teqgastos/data/repository/TeqGastosRepositoryTest.kt)<br>[`TeqGastosApiRepositoryTest.kt`](app/src/test/java/cl/duoc/teqgastos/data/repository/TeqGastosApiRepositoryTest.kt) | Caché TTL de `mindicador.cl`, fallback offline, login híbrido JWT/Room, cola `PENDIENTE_SYNC` → `SINCRONIZADO`, anti-duplicidad y exportación ERP API. |
-| **Validadores de Dominio** | [`AuthValidatorTest.kt`](app/src/test/java/cl/duoc/teqgastos/domain/validators/AuthValidatorTest.kt)<br>[`GastoValidatorTest.kt`](app/src/test/java/cl/duoc/teqgastos/domain/validators/GastoValidatorTest.kt) | Correos corporativos, RUT chileno, folios numéricos, regla de 5 días, conversor multimoneda y topes por categoría. |
-| **ViewModels (Todos los Roles + API)** | [`ApiConfigViewModelTest.kt`](app/src/test/java/cl/duoc/teqgastos/ui/screens/api/ApiConfigViewModelTest.kt)<br>[`AuthViewModelTest.kt`](app/src/test/java/cl/duoc/teqgastos/ui/screens/auth/AuthViewModelTest.kt)<br>[`TecnicoViewModelTest.kt`](app/src/test/java/cl/duoc/teqgastos/ui/screens/tecnico/TecnicoViewModelTest.kt)<br>[`JefaturaViewModelTest.kt`](app/src/test/java/cl/duoc/teqgastos/ui/screens/jefatura/JefaturaViewModelTest.kt)<br>[`FinanzasViewModelTest.kt`](app/src/test/java/cl/duoc/teqgastos/ui/screens/finanzas/FinanzasViewModelTest.kt) | Configuración y `/health` de `ngrok`, sesión JWT, tasas dinámicas UF/USD, dirección GPS Nominatim, TeqRuta, auditoría de topes y cierre ERP API. |
-
-### 🏃‍♂️ Ejecución de las Pruebas Unitarias desde Terminal
-
+### Paso 1 — Clonar el Repositorio
 ```bash
-# Ejecutar la suite completa de pruebas unitarias (Debug)
-./gradlew testDebugUnitTest
+git clone https://github.com/hoxtxnDev/Proyecto-semestral.git
+cd Proyecto-semestral
+```
 
-# Ejecutar únicamente las pruebas de la capa de APIs (Retrofit + MockWebServer + ngrok)
-./gradlew testDebugUnitTest --tests "cl.duoc.teqgastos.data.remote.*"
+### Paso 2 — Iniciar los Microservicios Spring Boot (Local o con `ngrok`)
+En Windows, ejecuta con doble clic o desde terminal:
+```bat
+cd backend-microservicios
+iniciar-microservicios.bat
+```
+*(En Linux/macOS: `cd backend-microservicios && chmod +x iniciar-microservicios.sh && ./iniciar-microservicios.sh`).*
+
+- Verifica el Gateway en navegador o consola: `http://localhost:8080/api/v1/health`
+- Consolas de Base de Datos H2 activas:
+  - Rendiciones (`:8082`): `http://localhost:8082/h2-console` (`JDBC URL`: `jdbc:h2:file:./data/teqgastos_rendiciones_db`, usuario `sa`, sin clave).
+  - Auth (`:8081`): `http://localhost:8081/h2-console` (`JDBC URL`: `jdbc:h2:file:./data/teqgastos_auth_db`, usuario `sa`, sin clave).
+
+### Paso 3 — Ejecutar la App Móvil en Android Studio y Conectar en 1 Clic
+1. Abre la carpeta raíz `Proyecto-semestral` en **Android Studio** (el archivo `gradle/gradle-daemon-jvm.properties` configura automáticamente **JDK 17** para Gradle 8.12 / AGP 8.7.2).
+2. Ejecuta la app (`Run 'app'`) en un emulador Android **API 26+**.
+3. En la pantalla de **Login** (o en la pestaña **Ajustes**), despliega la tarjeta **"API REST"** y presiona el botón **"Spring Boot (10.0.2.2:8080)"** (si usas dispositivo físico por USB/Wi-Fi, expón el puerto `8080` con `ngrok http 8080` y pega la URL HTTPS del túnel).
+4. Verás la confirmación `Conexión OK (Backend REST · UP)`: a partir de ese momento todo el CRUD se persiste en vivo tanto en **Room** como en **Spring Boot + H2**.
+
+### Paso 4 — Ejecutar las Pruebas Unitarias y el Reporte de Cobertura (`>= 80%`)
+```bash
+# 1. Pruebas unitarias Android (115 tests con JUnit 4 + MockK + MockWebServer) + Reporte JaCoCo
+./gradlew testDebugUnitTest jacocoLogicTestReport
+
+# 2. Pruebas de integración de los 5 módulos Spring Boot (JUnit 5 + MockMvc + H2)
+cd backend-microservicios && mvn test
+```
+
+**Resultados verificados de Cobertura de Lógica (`app/build/reports/jacoco/jacocoLogicTestReport/html/index.html`):**
+- **Total de Pruebas Móviles:** `115 pruebas` en `17 suites` (`0 fallos`, `0 errores`).
+- **Cobertura de Líneas (JaCoCo):** **`90,01%`** (`1.983 / 2.203` líneas cubiertas — supera el `80%` exigido por rúbrica).
+- **Cobertura de Instrucciones (JaCoCo):** **`88,20%`** (`12.522 / 14.198`).
+- **Cobertura de Clases (JaCoCo):** **`94,55%`** (`52 / 55` clases de lógica evaluadas: `domain/validators` `94,4%`, `ui/screens/jefatura` `95,6%`, `ui/screens/tecnico` `93,6%`, `ui/screens/finanzas` `90,6%`, `data/remote/mapper` `89,8%`, `data/repository` `87,5%`).
+
+---
+
+## 6. 🔐 Generación de APK Firmado Digitalmente y Archivo `.jks` (`IE 3.3.1`)
+
+El proyecto incluye todos los artefactos exigidos para publicación y verificación criptográfica:
+
+| Artefacto | Ruta en el Repositorio | Detalle Técnico |
+| :--- | :--- | :--- |
+| **APK Release Firmado** | [`apk-firmado/teqgastos-v1.0-release-signed.apk`](apk-firmado/teqgastos-v1.0-release-signed.apk) | Compilado en variante `release` y firmado con **APK Signature Scheme v2 y v3**. |
+| **Almacén de Claves (`.jks`)** | [`app/keystore/teqgastos-release.jks`](app/keystore/teqgastos-release.jks) | Keystore `PKCS12` RSA `2048 bits`, validez `10.000 días` (hasta 2054), alias `teqgastos_key`. |
+| **Propiedades de Firma** | [`keystore.properties`](keystore.properties) | Configuración desacoplada leída automáticamente por `signingConfigs.create("release")`. |
+| **Configuración Gradle** | [`app/build.gradle.kts`](app/build.gradle.kts) | Bloque `signingConfigs` asociado a `buildTypes.release` con `enableV1Signing`, `enableV2Signing` y `enableV3Signing`. |
+
+### Huella Digital del Certificado y Comandos de Verificación
+- **Propietario / Emisor (DN):** `CN=TeqGastos Mobile, OU=Desarrollo de Aplicaciones Moviles DSY1105, O=TEQMED SPA, L=Concepcion, ST=Biobio, C=CL`
+- **Algoritmo:** `SHA256withRSA` (`RSA 2048 bits`)
+- **SHA-256 Digest:** `33:86:87:2D:91:DE:BF:91:50:2C:EE:8E:F9:52:0D:48:85:70:D4:A1:EA:46:52:9A:8F:9B:92:53:76:F0:1E:0F`
+
+Para regenerar y verificar el APK firmado desde terminal:
+```bash
+# Generar APK Release firmado
+./gradlew assembleRelease
+
+# Verificar firma digital con apksigner del Android SDK
+apksigner verify --verbose --print-certs apk-firmado/teqgastos-v1.0-release-signed.apk
 ```
 
 ---
 
-## 🛠️ Pasos para Compilar y Ejecutar en Android Studio
+## 📚 Documentación Detallada en [`docs/`](docs/)
 
-1. **Clonar el repositorio:**
-   ```bash
-   git clone https://github.com/hoxtxnDev/Proyecto-semestral.git
-   cd Proyecto-semestral
-   ```
-2. **Abrir en Android Studio:**
-   - Seleccionar **File → Open** y elegir la carpeta raíz del proyecto.
-   - El proyecto incluye `gradle/gradle-daemon-jvm.properties` (`toolchainVersion=17`) + `foojay-resolver`, por lo que **Gradle 8.12 (AGP 8.7.2 / Kotlin 2.0.21 / KSP)** selecciona o descarga automáticamente un JDK 17 compatible incluso si el equipo tiene Java 25/26 por defecto.
-3. **Opcional — Configurar túnel `ngrok`:**
-   - Agregar `TEQGASTOS_API_BASE_URL=https://xxxx.ngrok-free.app/api/v1/` en `local.properties`, o ingresarlo directamente en vivo dentro de la app (**Login** o **Ajustes**).
-4. **Ejecutar Pruebas Unitarias:**
-   ```bash
-   ./gradlew testDebugUnitTest
-   ```
-5. **Compilar y Ejecutar la Aplicación:**
-   - Seleccionar un dispositivo físico o emulador con **API 26 (Android 8.0)** o superior (recomendado API 34/35 con acceso a internet para ver `mindicador.cl` y `Nominatim` en vivo) y presionar **Run (`Shift + F10` / `Ctrl + R`)**.
+1. 🏛️ [**`docs/01_ARQUITECTURA_Y_PATRONES.md`**](docs/01_ARQUITECTURA_Y_PATRONES.md) — Patrones MVVM, StateFlow, Offline-First Repository, Validator, DI Container e Interceptors.
+2. 📋 [**`docs/02_REQUERIMIENTOS_RF_RNF.md`**](docs/02_REQUERIMIENTOS_RF_RNF.md) — Requerimientos Funcionales (`RF-01` a `RF-15`) y No Funcionales (`RNF-01` a `RNF-10`).
+3. 🔄 [**`docs/03_FLUJO_MVP_Y_TRAZABILIDAD_IEE.md`**](docs/03_FLUJO_MVP_Y_TRAZABILIDAD_IEE.md) — Máquina de estados, diagramas de secuencia y trazabilidad de indicadores.
+4. 📱 [**`docs/04_ADAPTABILIDAD_ANDROID_IOS_Y_GUIA_TESTING.md`**](docs/04_ADAPTABILIDAD_ANDROID_IOS_Y_GUIA_TESTING.md) — Adaptabilidad Material 3 / Cupertino HIG y pruebas manuales.
+5. 🌐 [**`docs/05_ARQUITECTURA_APIS_Y_MODULOS.md`**](docs/05_ARQUITECTURA_APIS_Y_MODULOS.md) — Contratos REST, serialización Kotlinx y cola `PENDIENTE_SYNC`.
+6. 🔗 [**`docs/06_INSTRUCTIVO_NGROK_MICROSERVICIOS.md`**](docs/06_INSTRUCTIVO_NGROK_MICROSERVICIOS.md) — Guía para exponer el API Gateway `:8080` hacia dispositivos físicos con `ngrok`.

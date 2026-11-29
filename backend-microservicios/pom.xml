@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.3.5</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>cl.duoc.teqgastos</groupId>
+    <artifactId>teqgastos-microservicios-parent</artifactId>
+    <version>1.0.0</version>
+    <packaging>pom</packaging>
+    <name>TeqGastos - Microservicios Spring Boot (TEQMED SPA)</name>
+    <description>Arquitectura de microservicios Spring Boot 3 + JPA/H2 para TeqGastos Android</description>
+
+    <properties>
+        <java.version>17</java.version>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <modules>
+        <module>auth-service</module>
+        <module>rendiciones-service</module>
+        <module>teqruta-service</module>
+        <module>finanzas-erp-service</module>
+        <module>api-gateway</module>
+    </modules>
+</project>

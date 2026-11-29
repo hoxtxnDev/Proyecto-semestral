@@ -4,6 +4,7 @@ import cl.duoc.teqgastos.data.remote.api.TeqGastosApiService
 import cl.duoc.teqgastos.data.remote.core.ApiResult
 import cl.duoc.teqgastos.data.remote.core.safeApiCall
 import cl.duoc.teqgastos.data.remote.dto.ActualizarEstadoRequestDto
+import cl.duoc.teqgastos.data.remote.dto.ActualizarRendicionRequestDto
 import cl.duoc.teqgastos.data.remote.dto.ApiHealthDto
 import cl.duoc.teqgastos.data.remote.dto.CrearRendicionRequestDto
 import cl.duoc.teqgastos.data.remote.dto.ErpExportRequestDto
@@ -39,6 +40,31 @@ class TeqGastosRemoteDataSource(
     suspend fun crearRendicion(request: CrearRendicionRequestDto): ApiResult<RendicionDto> =
         safeApiCall(source = "TeqGastos API", maxRetries = 1) {
             apiService.crearRendicion(request)
+        }
+
+    suspend fun actualizarRendicion(
+        rendicionId: Int,
+        centroCosto: String,
+        medioPago: String,
+        estado: String? = null,
+        comentarioRevision: String? = null
+    ): ApiResult<RendicionDto> =
+        safeApiCall(source = "TeqGastos API", maxRetries = 1) {
+            apiService.actualizarRendicion(
+                rendicionId = rendicionId,
+                request = ActualizarRendicionRequestDto(
+                    centroCosto = centroCosto,
+                    medioPago = medioPago,
+                    estado = estado,
+                    comentarioRevision = comentarioRevision
+                )
+            )
+        }
+
+    suspend fun eliminarRendicion(rendicionId: Int): ApiResult<Unit> =
+        safeApiCall(source = "TeqGastos API", maxRetries = 0) {
+            apiService.eliminarRendicion(rendicionId = rendicionId)
+            Unit
         }
 
     suspend fun registrarGasto(rendicionId: Int, gasto: GastoDto): ApiResult<GastoDto> =

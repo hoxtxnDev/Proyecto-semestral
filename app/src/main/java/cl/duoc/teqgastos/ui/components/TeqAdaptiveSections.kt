@@ -586,10 +586,25 @@ fun TeqAjustesSection(
                         PlatformOptionCard(
                             icon = Icons.Default.CloudDone,
                             titulo = "ngrok / API",
-                            subtitulo = "Servidor real",
+                            subtitulo = "Spring Boot / Real",
                             seleccionado = !apiState.useMockBackend,
                             onClick = { apiConfigViewModel.onToggleMockMode(false) },
                             modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = apiConfigViewModel::conectarSpringBootLocal,
+                        enabled = !apiState.isTestingHealth,
+                        shape = RoundedCornerShape(11.dp),
+                        border = BorderStroke(1.dp, TeqTeal),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "1-Clic: Microservicios Spring Boot Local (10.0.2.2:8080)",
+                            color = TeqTealDark,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold
                         )
                     }
 

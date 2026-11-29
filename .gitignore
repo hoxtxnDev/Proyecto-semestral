@@ -10,3 +10,7 @@
 .cxx
 local.properties
 app/build/
+backend-microservicios/**/target/
+backend-microservicios/data/
+backend-microservicios/*/data/
+

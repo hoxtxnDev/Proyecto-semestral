@@ -283,6 +283,71 @@ class TeqGastosRepository(
     }
 
     /**
+     * Operación UPDATE de CRUD: actualiza Centro de Costo y Medio de Pago de una carpeta en Room
+     * y replica el cambio vía `PUT /rendiciones/{id}` en los microservicios Spring Boot / ngrok / Mock.
+     */
+    suspend fun actualizarDatosRendicion(
+        rendicionId: Int,
+        nuevoCentroCosto: String,
+        nuevoMedioPago: String
+    ) {
+        val existente = dao.obtenerRendicionPorIdSync(rendicionId) ?: return
+        val actualizadaLocal = existente.copy(
+            centroCosto = nuevoCentroCosto.trim(),
+            medioPago = nuevoMedioPago.trim(),
+            syncStatus = RendicionEntity.SYNC_PENDIENTE
+        )
+        dao.actualizarRendicion(actualizadaLocal)
+
+        val remote = teqGastosRemote ?: return
+        if (!ApiRuntimeConfig.useMockBackend && !networkMonitor.isCurrentlyOnline()) return
+
+        val idRemoto = extraerIdRemoto(actualizadaLocal)
+        when (
+            remote.actualizarRendicion(
+                rendicionId = idRemoto,
+                centroCosto = actualizadaLocal.centroCosto,
+                medioPago = actualizadaLocal.medioPago,
+                estado = actualizadaLocal.estado,
+                comentarioRevision = actualizadaLocal.comentarioRevision
+            )
+        ) {
+            is ApiResult.Success -> {
+                dao.actualizarEstadoSincronizacion(
+                    rendicionId = rendicionId,
+                    syncStatus = RendicionEntity.SYNC_SINCRONIZADO,
+                    remoteId = actualizadaLocal.remoteId,
+                    ultimaSincronizacionMillis = System.currentTimeMillis()
+                )
+            }
+
+            is ApiResult.Error -> {
+                dao.actualizarEstadoSincronizacion(
+                    rendicionId = rendicionId,
+                    syncStatus = RendicionEntity.SYNC_PENDIENTE,
+                    remoteId = actualizadaLocal.remoteId,
+                    ultimaSincronizacionMillis = System.currentTimeMillis()
+                )
+            }
+        }
+    }
+
+    /**
+     * Operación DELETE de CRUD: elimina una carpeta de rendición completa en Room (incluyendo sus boletas
+     * por cascada) y notifica `DELETE /rendiciones/{id}` al microservicio remoto.
+     */
+    suspend fun eliminarRendicionCompleta(rendicionId: Int) {
+        val existente = dao.obtenerRendicionPorIdSync(rendicionId)
+        dao.eliminarRendicion(rendicionId)
+
+        val remote = teqGastosRemote
+        if (remote != null && existente != null && (ApiRuntimeConfig.useMockBackend || networkMonitor.isCurrentlyOnline())) {
+            val idRemoto = extraerIdRemoto(existente)
+            remote.eliminarRendicion(idRemoto)
+        }
+    }
+
+    /**
      * Crea una rendición y su gasto asociado primero en Room (Offline-First) y luego sincroniza
      * con la API REST / ngrok si existe conectividad.
      */

@@ -127,6 +127,21 @@ class ApiConfigViewModel(
     }
 
     /**
+     * Conecta con 1 clic todos los ViewModels al API Gateway local de Spring Boot (`http://10.0.2.2:8080/api/v1/`)
+     * desde el emulador de Android Studio y ejecuta la verificación automática de `/health`.
+     */
+    fun conectarSpringBootLocal() {
+        _uiState.update {
+            it.copy(
+                backendUrlInput = ApiConfig.SPRING_BOOT_EMULATOR_URL,
+                backendUrlError = null,
+                healthMessage = null
+            )
+        }
+        aplicarUrlNgrokYProbar()
+    }
+
+    /**
      * Valida y aplica una URL de túnel **ngrok** (o servidor REST externo), desactiva el modo Mock
      * y ejecuta inmediatamente una prueba de conectividad contra `GET /health`.
      */
