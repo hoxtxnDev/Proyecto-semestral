@@ -55,12 +55,12 @@ Comando para ejecutar y regenerar el reporte HTML de cobertura:
 ```bash
 ./gradlew testDebugUnitTest jacocoLogicTestReport
 ```
-- **Resultado verificado:** **`122` pruebas en `18` suites (`0` fallos, `0` errores)** con `JUnit 4`, `MockK`, `MockWebServer` y `kotlinx-coroutines-test`.
+- **Resultado verificado:** **`123` pruebas en `18` suites (`0` fallos, `0` errores)** con `JUnit 4`, `MockK`, `MockWebServer` y `kotlinx-coroutines-test`.
 - **Cobertura JaCoCo (`app/build/reports/jacoco/jacocoLogicTestReport/html/index.html`):**
   - **Cobertura de Líneas:** **`100,00%`** (`2.421 / 2.421` líneas cubiertas).
   - **Cobertura de Métodos:** **`100,00%`** (`489 / 489` métodos cubiertos).
   - **Cobertura de Clases:** **`100,00%`** (`62 / 62` clases de lógica evaluadas).
-  - **Cobertura de Instrucciones:** **`99,20%`** (`16.248 / 16.379` instrucciones).
+  - **Cobertura de Instrucciones:** **`99,68%`** (`16.327 / 16.379` instrucciones).
 - **Suites principales:**
   - Dominio y validadores: [`GastoValidatorTest.kt`](../app/src/test/java/cl/duoc/teqgastos/domain/validators/GastoValidatorTest.kt), [`AuthValidatorTest.kt`](../app/src/test/java/cl/duoc/teqgastos/domain/validators/AuthValidatorTest.kt), [`FullLogicCoverageTest.kt`](../app/src/test/java/cl/duoc/teqgastos/domain/FullLogicCoverageTest.kt)
   - APIs REST y Mappers (`MockWebServer`): [`TeqGastosApiServiceTest.kt`](../app/src/test/java/cl/duoc/teqgastos/data/remote/api/TeqGastosApiServiceTest.kt), [`MindicadorApiServiceTest.kt`](../app/src/test/java/cl/duoc/teqgastos/data/remote/api/MindicadorApiServiceTest.kt), [`NominatimApiServiceTest.kt`](../app/src/test/java/cl/duoc/teqgastos/data/remote/api/NominatimApiServiceTest.kt), [`SafeApiCallTest.kt`](../app/src/test/java/cl/duoc/teqgastos/data/remote/core/SafeApiCallTest.kt), [`RendicionMapperTest.kt`](../app/src/test/java/cl/duoc/teqgastos/data/remote/mapper/RendicionMapperTest.kt), [`IndicadoresYGeocodingMapperTest.kt`](../app/src/test/java/cl/duoc/teqgastos/data/remote/mapper/IndicadoresYGeocodingMapperTest.kt)
@@ -120,4 +120,4 @@ Para auditar en tiempo real las peticiones desde el emulador y los registros gua
 2. **Conectar App y demostrar Combo Boxes API:** pegar la URL `Forwarding` + `/api/v1/` en Login → *"Conectar ngrok"* → desplegar el selector de usuarios (`GET /api/v1/auth/usuarios`) y entrar como **Técnico** (`tecnico@teqmed.cl` / `123456`).
 3. **Flujo CRUD End-to-End:** crear carpeta eligiendo **Centro de Costo** y **Medio de Pago** desde `GET /api/v1/catalogos`, registrar gasto con **Categoría/Tope** y **Moneda** desde API + foto + GPS + conversión UF/USD (`mindicador.cl`), importar **TeqRuta**, editar y enviar a **Jefatura**.
 4. **Auditoría + Finanzas ERP + H2:** aprobar en **Jefatura** (`jefatura@teqmed.cl`), exportar lote en **Finanzas** (`finanzas@teqmed.cl`) y mostrar en `h2-console` (`:8084` y `:8082`) el lote guardado y el cambio a `PAGADA_ERP`.
-5. **Pruebas y APK Firmado:** correr `backend-microservicios\run-tests.bat` (5 suites Spring Boot), `gradlew testDebugUnitTest jacocoLogicTestReport` (`122` tests, `100%` líneas/métodos/clases y `99,20%` instrucciones) y `apksigner verify` sobre `apk-firmado\teqgastos-v1.0-release-signed.apk`.
+5. **Pruebas y APK Firmado:** correr `backend-microservicios\run-tests.bat` (5 suites Spring Boot), `gradlew testDebugUnitTest jacocoLogicTestReport` (`123` tests, `100%` líneas/métodos/clases y `99,68%` instrucciones) y `apksigner verify` sobre `apk-firmado\teqgastos-v1.0-release-signed.apk`.

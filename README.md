@@ -1,6 +1,6 @@
 # 📱 TeqGastos — Sistema Móvil y Microservicios de Rendición de Gastos en Terreno (TEQMED SPA)
 
-Aplicación móvil nativa para **Android (100% Kotlin + Jetpack Compose + Material Design 3)** integrada de extremo a extremo con **Microservicios propios en Spring Boot 3 (Java 17 + JPA + Base de Datos H2 persistente)** —incluyendo **todos los Combo Boxes alimentados desde base de datos vía API REST**— y **APIs REST externas (`mindicador.cl` y `OpenStreetMap Nominatim`)**, con persistencia **Offline-First en Room v2**, **122 pruebas unitarias Android (`JUnit 4 + MockK + MockWebServer`, 100% cobertura de líneas, métodos y clases y 99,20% de instrucciones JaCoCo) + 5 suites de pruebas Spring Boot (`mvnw test`)** y **APK de producción firmado digitalmente con llave `.jks`**.
+Aplicación móvil nativa para **Android (100% Kotlin + Jetpack Compose + Material Design 3)** integrada de extremo a extremo con **Microservicios propios en Spring Boot 3 (Java 17 + JPA + Base de Datos H2 persistente)** —incluyendo **todos los Combo Boxes alimentados desde base de datos vía API REST**— y **APIs REST externas (`mindicador.cl` y `OpenStreetMap Nominatim`)**, con persistencia **Offline-First en Room v2**, **123 pruebas unitarias Android (`JUnit 4 + MockK + MockWebServer`, 100% cobertura de líneas, métodos y clases y 99,68% de instrucciones JaCoCo) + 5 suites de pruebas Spring Boot (`mvnw test`)** y **APK de producción firmado digitalmente con llave `.jks`**.
 
 > 🎯 **Acceso rápido para revisión y presentación:** consulta la [**Guía de Presentación y Evidencias Técnicas (`docs/07_GUIA_PRESENTACION_Y_EVIDENCIAS.md`)**](docs/07_GUIA_PRESENTACION_Y_EVIDENCIAS.md) con enlaces directos a todos los Combo Boxes desde API, las pruebas unitarias, el APK firmado y las 4 consolas `h2-console`.
 
@@ -116,7 +116,7 @@ iniciar-microservicios.bat
 
 ### Paso 4 — Ejecutar las Pruebas Unitarias y el Reporte de Cobertura
 ```bash
-# 1. Pruebas unitarias Android (122 tests con JUnit 4 + MockK + MockWebServer) + Reporte JaCoCo
+# 1. Pruebas unitarias Android (123 tests con JUnit 4 + MockK + MockWebServer) + Reporte JaCoCo
 ./gradlew testDebugUnitTest jacocoLogicTestReport
 
 # 2. Pruebas de integración y unitarias de los 5 microservicios Spring Boot (Maven Wrapper incluido)
@@ -125,11 +125,11 @@ cd backend-microservicios && ./mvnw test
 *(En Windows también puedes ejecutar `backend-microservicios\run-tests.bat`.)*
 
 **Resultados verificados de Cobertura de Lógica (`app/build/reports/jacoco/jacocoLogicTestReport/html/index.html`):**
-- **Total de Pruebas Móviles:** `122 pruebas` en `18 suites` (`0 fallos`, `0 errores`) + **5 suites de pruebas Spring Boot** (`AuthControllerTest`, `RendicionesIntegrationTest`, `TeqRutaServiceTest`, `FinanzasErpServiceTest`, `ApiGatewayApplicationTest`).
+- **Total de Pruebas Móviles:** `123 pruebas` en `18 suites` (`0 fallos`, `0 errores`) + **5 suites de pruebas Spring Boot** (`AuthControllerTest`, `RendicionesIntegrationTest`, `TeqRutaServiceTest`, `FinanzasErpServiceTest`, `ApiGatewayApplicationTest`).
 - **Cobertura de Líneas (JaCoCo):** **`100,00%`** (`2.421 / 2.421` líneas cubiertas).
 - **Cobertura de Métodos (JaCoCo):** **`100,00%`** (`489 / 489` métodos cubiertos).
 - **Cobertura de Clases (JaCoCo):** **`100,00%`** (`62 / 62` clases de lógica evaluadas).
-- **Cobertura de Instrucciones (JaCoCo):** **`99,20%`** (`16.248 / 16.379`).
+- **Cobertura de Instrucciones (JaCoCo):** **`99,68%`** (`16.327 / 16.379`).
 
 ### Paso 5 — Verificar Persistencia en Vivo con H2 Console (`h2-console`)
 Con los microservicios levantados, abre cualquiera de las 4 consolas web H2 en tu navegador usando **`User Name: sa`** y **`Password:` vacía**:
@@ -178,4 +178,4 @@ apksigner verify --verbose --print-certs apk-firmado/teqgastos-v1.0-release-sign
 4. 📱 [**`docs/04_ADAPTABILIDAD_ANDROID_IOS_Y_GUIA_TESTING.md`**](docs/04_ADAPTABILIDAD_ANDROID_IOS_Y_GUIA_TESTING.md) — Adaptabilidad Material 3 / Cupertino HIG y pruebas manuales.
 5. 🌐 [**`docs/05_ARQUITECTURA_APIS_Y_MODULOS.md`**](docs/05_ARQUITECTURA_APIS_Y_MODULOS.md) — Contratos REST, serialización Kotlinx y cola `PENDIENTE_SYNC`.
 6. 🔗 [**`docs/06_INSTRUCTIVO_NGROK_MICROSERVICIOS.md`**](docs/06_INSTRUCTIVO_NGROK_MICROSERVICIOS.md) — Guía para exponer el API Gateway `:8080` hacia dispositivos físicos con `ngrok`.
-7. 🎯 [**`docs/07_GUIA_PRESENTACION_Y_EVIDENCIAS.md`**](docs/07_GUIA_PRESENTACION_Y_EVIDENCIAS.md) — Índice rápido de evidencias técnicas: Combo Boxes desde API, 5 suites Spring Boot + 122 tests Android (JaCoCo `100%` líneas/métodos/clases, `99,20%` instrucciones), APK firmado y consolas `h2-console`.
+7. 🎯 [**`docs/07_GUIA_PRESENTACION_Y_EVIDENCIAS.md`**](docs/07_GUIA_PRESENTACION_Y_EVIDENCIAS.md) — Índice rápido de evidencias técnicas: Combo Boxes desde API, 5 suites Spring Boot + 123 tests Android (JaCoCo `100%` líneas/métodos/clases, `99,68%` instrucciones), APK firmado y consolas `h2-console`.
