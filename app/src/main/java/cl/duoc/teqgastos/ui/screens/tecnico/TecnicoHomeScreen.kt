@@ -75,6 +75,7 @@ import cl.duoc.teqgastos.data.local.entities.GastoEntity
 import cl.duoc.teqgastos.data.local.entities.RendicionEntity
 import cl.duoc.teqgastos.domain.validators.GastoValidator
 import cl.duoc.teqgastos.ui.components.TeqAjustesSection
+import cl.duoc.teqgastos.ui.components.TeqApiComboBox
 import cl.duoc.teqgastos.ui.components.TeqAppHeader
 import cl.duoc.teqgastos.ui.components.TeqBottomNav
 import cl.duoc.teqgastos.ui.components.TeqPrimaryButton
@@ -646,42 +647,24 @@ fun TecnicoHomeScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Selector rápido de Centros de Costo corporativos
-                    Text(
-                        text = "Centros de Costo frecuentes",
-                        color = TeqLabelText,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        viewModel.centrosCostoDisponibles.forEach { cc ->
-                            val activo = uiState.nuevoCentroCostoInput == cc
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (activo) TeqTealSoft else Color(0xFFFAFBFB))
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (activo) TeqTeal else TeqBorder,
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable { viewModel.onNuevoCentroCostoChange(cc) }
-                                    .padding(horizontal = 12.dp, vertical = 9.dp)
-                            ) {
-                                Text(
-                                    text = cc,
-                                    color = if (activo) TeqTealDark else TeqNavy,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
+                    // Combo Box de Centros de Costo traído desde GET /api/v1/catalogos
+                    val centroSeleccionado = uiState.catalogos.centrosCosto.firstOrNull {
+                        it.codigo.equals(uiState.nuevoCentroCostoInput.trim(), ignoreCase = true)
                     }
+                    TeqApiComboBox(
+                        label = "Centro de Costo (Catálogo API)",
+                        options = uiState.catalogos.centrosCosto,
+                        selectedText = centroSeleccionado?.etiqueta ?: uiState.nuevoCentroCostoInput.ifBlank { "Seleccionar Centro de Costo..." },
+                        selectedSubtitle = centroSeleccionado?.subtitulo,
+                        onOptionSelected = { opcion -> viewModel.onNuevoCentroCostoChange(opcion.codigo) },
+                        optionTitle = { it.etiqueta },
+                        optionSubtitle = { it.subtitulo },
+                        isSelected = { it.codigo.equals(uiState.nuevoCentroCostoInput.trim(), ignoreCase = true) },
+                        loadedFromApi = uiState.catalogos.cargadoDesdeApi,
+                        leadingIcon = Icons.Default.FolderOpen
+                    )
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     ValidatedTextField(
                         value = uiState.nuevoCentroCostoInput,
@@ -693,52 +676,21 @@ fun TecnicoHomeScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Selector de Medio de Pago
-                    Text(
-                        text = "Medio de Pago",
-                        color = TeqLabelText,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        viewModel.mediosPagoDisponibles.forEach { (codigo, etiqueta) ->
-                            val seleccionado = uiState.nuevoMedioPagoInput == codigo
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (seleccionado) TeqTealSoft else Color.White)
-                                    .border(
-                                        width = if (seleccionado) 1.5.dp else 1.dp,
-                                        color = if (seleccionado) TeqTeal else TeqBorder,
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable { viewModel.onNuevoMedioPagoChange(codigo) }
-                                    .padding(horizontal = 12.dp, vertical = 9.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = etiqueta,
-                                        color = if (seleccionado) TeqTealDark else TeqNavy,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = codigo,
-                                        color = TeqMutedText,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                }
-                            }
-                        }
+                    // Combo Box de Medio de Pago traído desde GET /api/v1/catalogos
+                    val medioSeleccionado = uiState.catalogos.mediosPago.firstOrNull {
+                        it.codigo.equals(uiState.nuevoMedioPagoInput.trim(), ignoreCase = true)
                     }
+                    TeqApiComboBox(
+                        label = "Medio de Pago (Catálogo API)",
+                        options = uiState.catalogos.mediosPago,
+                        selectedText = medioSeleccionado?.etiqueta ?: uiState.nuevoMedioPagoInput,
+                        selectedSubtitle = medioSeleccionado?.let { "${it.codigo} · ${it.subtitulo.orEmpty()}" },
+                        onOptionSelected = { opcion -> viewModel.onNuevoMedioPagoChange(opcion.codigo) },
+                        optionTitle = { it.etiqueta },
+                        optionSubtitle = { "${it.codigo}${if (!it.subtitulo.isNullOrBlank()) " · ${it.subtitulo}" else ""}" },
+                        isSelected = { it.codigo.equals(uiState.nuevoMedioPagoInput.trim(), ignoreCase = true) },
+                        loadedFromApi = uiState.catalogos.cargadoDesdeApi
+                    )
 
                     Spacer(modifier = Modifier.height(18.dp))
 

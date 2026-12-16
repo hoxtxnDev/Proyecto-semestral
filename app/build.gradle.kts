@@ -53,7 +53,7 @@ android {
         buildConfigField("Boolean", "DEFAULT_USE_MOCK_BACKEND", "$defaultUseMockBackend")
     }
 
-    // Configuración oficial de firma digital con llave .jks (IE 3.3.1)
+    // Configuración de firma digital de producción con llave .jks
     signingConfigs {
         create("release") {
             storeFile = file(keystoreProps.getProperty("storeFile", "keystore/teqgastos-release.jks"))
@@ -101,7 +101,7 @@ android {
     }
 }
 
-// Reporte de cobertura lógica >= 80% (Dominio, Red, Mappers, Repositorio y ViewModels - IE 3.2.1)
+// Reporte JaCoCo de cobertura lógica (Dominio, Red, Mappers, Repositorio y ViewModels)
 tasks.register<JacocoReport>("jacocoLogicTestReport") {
     dependsOn("testDebugUnitTest")
 

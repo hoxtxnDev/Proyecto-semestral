@@ -3,11 +3,15 @@ package cl.duoc.teqgastos.data.remote.mapper
 import cl.duoc.teqgastos.data.local.entities.GastoEntity
 import cl.duoc.teqgastos.data.local.entities.RendicionEntity
 import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
+import cl.duoc.teqgastos.data.remote.dto.CatalogosFormularioDto
 import cl.duoc.teqgastos.data.remote.dto.CrearRendicionRequestDto
 import cl.duoc.teqgastos.data.remote.dto.GastoDto
+import cl.duoc.teqgastos.data.remote.dto.OpcionCatalogoDto
 import cl.duoc.teqgastos.data.remote.dto.RendicionDto
 import cl.duoc.teqgastos.data.remote.dto.TeqRutaTrasladoDto
 import cl.duoc.teqgastos.data.remote.dto.UsuarioDto
+import cl.duoc.teqgastos.domain.model.CatalogosFormulario
+import cl.duoc.teqgastos.domain.model.OpcionCatalogoUi
 
 /**
  * Mappers bidireccionales entre DTOs de la API REST de TeqGastos y las entidades Room locales.
@@ -135,5 +139,29 @@ object RendicionMapper {
             origenTeqRuta = true
         )
         return listOf(gastoPeaje, gastoCombustible)
+    }
+
+    fun opcionCatalogoDtoToUi(dto: OpcionCatalogoDto): OpcionCatalogoUi =
+        OpcionCatalogoUi(
+            id = dto.id,
+            tipo = dto.tipo,
+            codigo = dto.codigo,
+            etiqueta = dto.etiqueta,
+            topeMaximoClp = dto.topeMaximoClp,
+            subtitulo = dto.subtitulo,
+            orden = dto.orden
+        )
+
+    fun catalogosDtoToDomain(dto: CatalogosFormularioDto): CatalogosFormulario {
+        val fallback = CatalogosFormulario.DEFAULT_OFFLINE
+        return CatalogosFormulario(
+            centrosCosto = dto.centrosCosto.map(::opcionCatalogoDtoToUi).ifEmpty { fallback.centrosCosto },
+            mediosPago = dto.mediosPago.map(::opcionCatalogoDtoToUi).ifEmpty { fallback.mediosPago },
+            categoriasGasto = dto.categoriasGasto.map(::opcionCatalogoDtoToUi).ifEmpty { fallback.categoriasGasto },
+            monedas = dto.monedas.map(::opcionCatalogoDtoToUi).ifEmpty { fallback.monedas },
+            motivosRevision = dto.motivosRevision.map(::opcionCatalogoDtoToUi).ifEmpty { fallback.motivosRevision },
+            fuente = dto.fuente.ifBlank { "Spring Boot API" },
+            cargadoDesdeApi = true
+        )
     }
 }

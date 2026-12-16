@@ -104,7 +104,7 @@ enum class TeqPlatformMode(
 
 /**
  * Estado global reactivo para previsualizar en tiempo real la adaptabilidad Android / iOS
- * desde cualquier pantalla del MVP durante la defensa en Android Studio.
+ * desde cualquier pantalla de la aplicación.
  */
 object TeqAdaptivePlatformState {
     var mode by mutableStateOf(TeqPlatformMode.ANDROID_MATERIAL)
@@ -902,7 +902,7 @@ fun TeqAjustesSection(
         }
 
         // =====================================================================
-        // 3. SESIÓN ACTIVA Y CAMBIO RÁPIDO DE ROL PARA DEFENSA EN VIVO
+        // 3. SESIÓN ACTIVA Y CAMBIO RÁPIDO DE ROL CORPORATIVO
         // =====================================================================
         Surface(
             shape = RoundedCornerShape(cardCorner),

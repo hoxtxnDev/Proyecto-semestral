@@ -8,7 +8,10 @@ import cl.duoc.teqgastos.data.local.entities.GastoEntity
 import cl.duoc.teqgastos.data.local.entities.RendicionEntity
 import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
 import cl.duoc.teqgastos.data.remote.core.ApiResult
+import cl.duoc.teqgastos.data.remote.core.ApiRuntimeConfig
 import cl.duoc.teqgastos.data.repository.TeqGastosRepository
+import cl.duoc.teqgastos.domain.model.CatalogosFormulario
+import cl.duoc.teqgastos.domain.model.OpcionCatalogoUi
 import cl.duoc.teqgastos.domain.model.TasasCambio
 import cl.duoc.teqgastos.domain.validators.GastoValidator
 import cl.duoc.teqgastos.utils.NativeResourcesHelper
@@ -61,6 +64,8 @@ data class TecnicoUiState(
     val montoError: String? = null,
     val moneda: String = GastoEntity.MONEDA_CLP,
     val categoriaSeleccionada: CategoriaGastoUi = CategoriaGastoUi.ALIMENTACION,
+    val categoriaCodigo: String = GastoEntity.CAT_ALIMENTACION,
+    val catalogos: CatalogosFormulario = CatalogosFormulario.DEFAULT_OFFLINE,
     val fechaGastoMillis: Long = System.currentTimeMillis(),
     val fechaError: String? = null,
     val fotoUri: String? = null,
@@ -95,6 +100,21 @@ data class TecnicoUiState(
             tasaUfClp = tasaUfClp,
             tasaUsdClp = tasaUsdClp
         )
+
+    val opcionCategoriaActiva: OpcionCatalogoUi
+        get() = catalogos.buscarCategoria(categoriaCodigo)
+            ?: OpcionCatalogoUi(
+                tipo = "CATEGORIA_GASTO",
+                codigo = categoriaSeleccionada.codigo,
+                etiqueta = categoriaSeleccionada.nombreVisible,
+                topeMaximoClp = GastoValidator.obtenerTopeCategoriaClp(categoriaSeleccionada.codigo),
+                subtitulo = categoriaSeleccionada.topeEtiqueta
+            )
+
+    val topeCategoriaActivaClp: Double
+        get() = opcionCategoriaActiva.topeMaximoClp
+            ?: GastoValidator.obtenerTopeCategoriaClp(categoriaCodigo)
+            ?: GastoValidator.TOPE_ALIMENTACION_CLP
 }
 
 /**
@@ -113,23 +133,18 @@ class TecnicoViewModel(
     private var activeTecnicoId: Int = tecnicoId
     private var activeNombreTecnico: String = nombreTecnico
 
-    val centrosCostoDisponibles = listOf(
-        "CC-104 · Operaciones Concepción",
-        "CC-MANT-CLINICO-01 · Hospital Regional",
-        "CC-208 · Soporte Biomédico Sur"
-    )
+    val centrosCostoDisponibles: List<String>
+        get() = _uiState.value.catalogos.centrosCosto.map { it.codigo }
 
-    val mediosPagoDisponibles = listOf(
-        RendicionEntity.MEDIO_FONDO_POR_RENDIR to "Fondo por Rendir",
-        RendicionEntity.MEDIO_TARJETA_CORPORATIVA to "Tarjeta Corporativa",
-        RendicionEntity.MEDIO_DINERO_PROPIO to "Dinero Propio (Reembolso)"
-    )
+    val mediosPagoDisponibles: List<Pair<String, String>>
+        get() = _uiState.value.catalogos.mediosPago.map { it.codigo to it.etiqueta }
 
     private val _uiState = MutableStateFlow(
         TecnicoUiState(
             nombreTecnicoActivo = nombreTecnico,
             inicialesTecnico = calcularIniciales(nombreTecnico),
-            isOnline = repository.isOnline.value
+            isOnline = repository.isOnline.value,
+            catalogos = repository.catalogosFormulario.value
         )
     )
     val uiState: StateFlow<TecnicoUiState> = _uiState.asStateFlow()
@@ -171,6 +186,32 @@ class TecnicoViewModel(
                 aplicarTasasAlEstado(tasas)
             }
         }
+        viewModelScope.launch {
+            repository.catalogosFormulario.collect { catalogos ->
+                _uiState.update { actual ->
+                    val topeOverride = catalogos.obtenerTopeCategoriaClp(actual.categoriaCodigo)
+                    val errorRecalc = if (actual.montoTexto.isNotBlank()) {
+                        GastoValidator.validarMontoTextoSegunCategoria(
+                            montoTexto = actual.montoTexto,
+                            categoria = actual.categoriaCodigo,
+                            moneda = actual.moneda,
+                            tasaUfClp = actual.tasaUfClp,
+                            tasaUsdClp = actual.tasaUsdClp,
+                            topeOverrideClp = topeOverride
+                        )
+                    } else {
+                        actual.montoError
+                    }
+                    actual.copy(catalogos = catalogos, montoError = errorRecalc)
+                }
+            }
+        }
+        viewModelScope.launch {
+            repository.sincronizarCatalogosFormulario()
+            if (!ApiRuntimeConfig.useMockBackend) {
+                repository.descargarRendicionesDesdeServidor(rol = UsuarioEntity.ROL_TECNICO)
+            }
+        }
         actualizarTasasCambio(forzar = false)
     }
 
@@ -194,6 +235,12 @@ class TecnicoViewModel(
                 centroCostoActivo = centroCostoAutorizado?.trim()?.takeIf { it.isNotEmpty() }
                     ?: actual.centroCostoActivo
             )
+        }
+        viewModelScope.launch {
+            repository.sincronizarCatalogosFormulario()
+            if (!ApiRuntimeConfig.useMockBackend) {
+                repository.descargarRendicionesDesdeServidor(rol = UsuarioEntity.ROL_TECNICO)
+            }
         }
     }
 
@@ -221,10 +268,11 @@ class TecnicoViewModel(
             val errorMontoRecalculado = if (actual.montoTexto.isNotBlank()) {
                 GastoValidator.validarMontoTextoSegunCategoria(
                     montoTexto = actual.montoTexto,
-                    categoria = actual.categoriaSeleccionada.codigo,
+                    categoria = actual.categoriaCodigo,
                     moneda = actual.moneda,
                     tasaUfClp = tasas.valorUfClp,
-                    tasaUsdClp = tasas.valorUsdClp
+                    tasaUsdClp = tasas.valorUsdClp,
+                    topeOverrideClp = actual.catalogos.obtenerTopeCategoriaClp(actual.categoriaCodigo)
                 )
             } else {
                 actual.montoError
@@ -265,6 +313,7 @@ class TecnicoViewModel(
     fun sincronizarConServidor() {
         viewModelScope.launch {
             _uiState.update { it.copy(sincronizandoApi = true, mensajeErrorGeneral = null) }
+            repository.sincronizarCatalogosFormulario()
             val subidas = repository.sincronizarPendientesConServidor()
             val bajadas = repository.descargarRendicionesDesdeServidor(rol = UsuarioEntity.ROL_TECNICO)
             repository.sincronizarIndicadoresEconomicos(forzar = false)
@@ -520,6 +569,7 @@ class TecnicoViewModel(
                 montoError = null,
                 moneda = GastoEntity.MONEDA_CLP,
                 categoriaSeleccionada = CategoriaGastoUi.ALIMENTACION,
+                categoriaCodigo = GastoEntity.CAT_ALIMENTACION,
                 fechaGastoMillis = System.currentTimeMillis(),
                 fechaError = null,
                 fotoUri = null,
@@ -538,10 +588,15 @@ class TecnicoViewModel(
 
     fun alternarCentroCosto() {
         _uiState.update { actual ->
-            val idx = centrosCostoDisponibles.indexOf(actual.centroCostoActivo)
-            val siguiente = centrosCostoDisponibles[(idx + 1) % centrosCostoDisponibles.size]
+            val lista = centrosCostoDisponibles.ifEmpty { listOf(actual.centroCostoActivo) }
+            val idx = lista.indexOf(actual.centroCostoActivo)
+            val siguiente = lista[(idx + 1) % lista.size]
             actual.copy(centroCostoActivo = siguiente)
         }
+    }
+
+    fun onCentroCostoActivoChange(nuevoCentroCosto: String) {
+        _uiState.update { it.copy(centroCostoActivo = nuevoCentroCosto) }
     }
 
     fun onRutChange(nuevoRut: String) {
@@ -572,10 +627,11 @@ class TecnicoViewModel(
         val actual = _uiState.value
         val error = GastoValidator.validarMontoTextoSegunCategoria(
             montoTexto = nuevoMonto,
-            categoria = actual.categoriaSeleccionada.codigo,
+            categoria = actual.categoriaCodigo,
             moneda = actual.moneda,
             tasaUfClp = actual.tasaUfClp,
-            tasaUsdClp = actual.tasaUsdClp
+            tasaUsdClp = actual.tasaUsdClp,
+            topeOverrideClp = actual.catalogos.obtenerTopeCategoriaClp(actual.categoriaCodigo)
         )
         _uiState.update {
             it.copy(
@@ -592,10 +648,11 @@ class TecnicoViewModel(
         val errorMonto = if (actual.montoTexto.isNotBlank()) {
             GastoValidator.validarMontoTextoSegunCategoria(
                 montoTexto = actual.montoTexto,
-                categoria = actual.categoriaSeleccionada.codigo,
+                categoria = actual.categoriaCodigo,
                 moneda = nuevaMoneda,
                 tasaUfClp = actual.tasaUfClp,
-                tasaUsdClp = actual.tasaUsdClp
+                tasaUsdClp = actual.tasaUsdClp,
+                topeOverrideClp = actual.catalogos.obtenerTopeCategoriaClp(actual.categoriaCodigo)
             )
         } else {
             null
@@ -610,21 +667,30 @@ class TecnicoViewModel(
     }
 
     fun onCategoriaChange(nuevaCategoria: CategoriaGastoUi) {
+        onCategoriaCodigoChange(nuevaCategoria.codigo)
+    }
+
+    fun onCategoriaCodigoChange(nuevoCodigo: String) {
         val actual = _uiState.value
+        val enumEquivalente = CategoriaGastoUi.entries.firstOrNull {
+            it.codigo.equals(nuevoCodigo.trim(), ignoreCase = true)
+        } ?: actual.categoriaSeleccionada
         val errorMonto = if (actual.montoTexto.isNotBlank()) {
             GastoValidator.validarMontoTextoSegunCategoria(
                 montoTexto = actual.montoTexto,
-                categoria = nuevaCategoria.codigo,
+                categoria = nuevoCodigo,
                 moneda = actual.moneda,
                 tasaUfClp = actual.tasaUfClp,
-                tasaUsdClp = actual.tasaUsdClp
+                tasaUsdClp = actual.tasaUsdClp,
+                topeOverrideClp = actual.catalogos.obtenerTopeCategoriaClp(nuevoCodigo)
             )
         } else {
             null
         }
         _uiState.update {
             it.copy(
-                categoriaSeleccionada = nuevaCategoria,
+                categoriaSeleccionada = enumEquivalente,
+                categoriaCodigo = nuevoCodigo,
                 montoError = errorMonto,
                 mensajeErrorGeneral = null
             )
@@ -732,10 +798,11 @@ class TecnicoViewModel(
         val errorFolio = GastoValidator.validarFolioBoleta(actual.folioBoleta)
         val errorMonto = GastoValidator.validarMontoTextoSegunCategoria(
             montoTexto = actual.montoTexto,
-            categoria = actual.categoriaSeleccionada.codigo,
+            categoria = actual.categoriaCodigo,
             moneda = actual.moneda,
             tasaUfClp = actual.tasaUfClp,
-            tasaUsdClp = actual.tasaUsdClp
+            tasaUsdClp = actual.tasaUsdClp,
+            topeOverrideClp = actual.catalogos.obtenerTopeCategoriaClp(actual.categoriaCodigo)
         )
         val errorFecha = GastoValidator.validarFechaGasto(actual.fechaGastoMillis)
         val errorFoto = GastoValidator.validarFotoComprobante(actual.fotoUri)
@@ -785,7 +852,7 @@ class TecnicoViewModel(
                         rutProveedor = actual.rutProveedor.trim(),
                         folioBoleta = actual.folioBoleta.trim(),
                         fechaGastoMillis = actual.fechaGastoMillis,
-                        categoria = actual.categoriaSeleccionada.codigo,
+                        categoria = actual.categoriaCodigo,
                         moneda = actual.moneda,
                         montoOriginal = montoOrig,
                         montoConvertidoClp = montoClp,
@@ -805,7 +872,7 @@ class TecnicoViewModel(
                     rutProveedor = actual.rutProveedor.trim(),
                     folioBoleta = actual.folioBoleta.trim(),
                     fechaGastoMillis = actual.fechaGastoMillis,
-                    categoria = actual.categoriaSeleccionada.codigo,
+                    categoria = actual.categoriaCodigo,
                     moneda = actual.moneda,
                     montoOriginal = montoOrig,
                     montoConvertidoClp = montoClp,
@@ -824,6 +891,7 @@ class TecnicoViewModel(
                     inicialesTecnico = actual.inicialesTecnico,
                     centroCostoActivo = actual.centroCostoActivo,
                     medioPagoActivo = actual.medioPagoActivo,
+                    catalogos = actual.catalogos,
                     tasaUfClp = actual.tasaUfClp,
                     tasaUsdClp = actual.tasaUsdClp,
                     fechaTasas = actual.fechaTasas,

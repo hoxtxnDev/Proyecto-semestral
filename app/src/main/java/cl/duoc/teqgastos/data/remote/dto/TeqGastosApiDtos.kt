@@ -191,3 +191,30 @@ data class ApiErrorResponseDto(
     val error: String = "API_ERROR",
     val message: String = "Error en el servidor"
 )
+
+@Serializable
+data class OpcionCatalogoDto(
+    val id: Int = 0,
+    val tipo: String,
+    val codigo: String,
+    val etiqueta: String,
+    @SerialName("tope_maximo_clp")
+    val topeMaximoClp: Double? = null,
+    val subtitulo: String? = null,
+    val orden: Int = 0
+)
+
+@Serializable
+data class CatalogosFormularioDto(
+    @SerialName("centros_costo")
+    val centrosCosto: List<OpcionCatalogoDto> = emptyList(),
+    @SerialName("medios_pago")
+    val mediosPago: List<OpcionCatalogoDto> = emptyList(),
+    @SerialName("categorias_gasto")
+    val categoriasGasto: List<OpcionCatalogoDto> = emptyList(),
+    val monedas: List<OpcionCatalogoDto> = emptyList(),
+    @SerialName("motivos_revision")
+    val motivosRevision: List<OpcionCatalogoDto> = emptyList(),
+    val fuente: String = "Spring Boot API",
+    val timestamp: Long = 0L
+)

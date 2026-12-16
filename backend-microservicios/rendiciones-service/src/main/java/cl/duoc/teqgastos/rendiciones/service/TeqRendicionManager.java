@@ -1,12 +1,16 @@
 package cl.duoc.teqgastos.rendiciones.service;
 
 import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.CambioEstadoCmd;
+import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.CatalogosFormularioPayload;
 import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.EditarRendicionCmd;
 import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.GastoPayload;
 import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.NuevaRendicionCmd;
+import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.OpcionCatalogoPayload;
 import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.RendicionPayload;
+import cl.duoc.teqgastos.rendiciones.entity.CatalogoOpcionJpaEntity;
 import cl.duoc.teqgastos.rendiciones.entity.GastoJpaEntity;
 import cl.duoc.teqgastos.rendiciones.entity.RendicionJpaEntity;
+import cl.duoc.teqgastos.rendiciones.repository.CatalogoOpcionRepository;
 import cl.duoc.teqgastos.rendiciones.repository.RendicionRepository;
 import java.util.List;
 import java.util.Locale;
@@ -19,9 +23,62 @@ import org.springframework.transaction.annotation.Transactional;
 public class TeqRendicionManager {
 
     private final RendicionRepository repo;
+    private final CatalogoOpcionRepository catalogoRepo;
 
-    public TeqRendicionManager(RendicionRepository repo) {
+    public TeqRendicionManager(RendicionRepository repo, CatalogoOpcionRepository catalogoRepo) {
         this.repo = repo;
+        this.catalogoRepo = catalogoRepo;
+    }
+
+    @Transactional(readOnly = true)
+    public CatalogosFormularioPayload consultarCatalogosFormulario() {
+        List<OpcionCatalogoPayload> activos = catalogoRepo.findByActivoTrueOrderByOrdenAscIdAsc()
+                .stream()
+                .map(this::mapearOpcionCatalogo)
+                .toList();
+        return new CatalogosFormularioPayload(
+                filtrarCatalogo(activos, "CENTRO_COSTO"),
+                filtrarCatalogo(activos, "MEDIO_PAGO"),
+                filtrarCatalogo(activos, "CATEGORIA_GASTO"),
+                filtrarCatalogo(activos, "MONEDA"),
+                filtrarCatalogo(activos, "MOTIVO_REVISION"),
+                "Spring Boot H2 (CATALOGO_OPCIONES)",
+                System.currentTimeMillis()
+        );
+    }
+
+    public OpcionCatalogoPayload registrarOpcionCatalogo(OpcionCatalogoPayload cmd) {
+        CatalogoOpcionJpaEntity op = new CatalogoOpcionJpaEntity(
+                cmd.tipo() != null ? cmd.tipo().trim().toUpperCase(Locale.ROOT) : "CENTRO_COSTO",
+                cmd.codigo() != null ? cmd.codigo().trim() : "NUEVO",
+                cmd.etiqueta() != null ? cmd.etiqueta().trim() : "Nueva opción",
+                cmd.topeMaximoClp(),
+                cmd.subtitulo(),
+                cmd.orden() != null ? cmd.orden() : 99
+        );
+        return mapearOpcionCatalogo(catalogoRepo.save(op));
+    }
+
+    public boolean eliminarOpcionCatalogo(Integer id) {
+        if (!catalogoRepo.existsById(id)) return false;
+        catalogoRepo.deleteById(id);
+        return true;
+    }
+
+    private List<OpcionCatalogoPayload> filtrarCatalogo(List<OpcionCatalogoPayload> lista, String tipo) {
+        return lista.stream().filter(o -> tipo.equalsIgnoreCase(o.tipo())).toList();
+    }
+
+    private OpcionCatalogoPayload mapearOpcionCatalogo(CatalogoOpcionJpaEntity e) {
+        return new OpcionCatalogoPayload(
+                e.getId(),
+                e.getTipo(),
+                e.getCodigo(),
+                e.getEtiqueta(),
+                e.getTopeMaximoClp(),
+                e.getSubtitulo(),
+                e.getOrden()
+        );
     }
 
     @Transactional(readOnly = true)

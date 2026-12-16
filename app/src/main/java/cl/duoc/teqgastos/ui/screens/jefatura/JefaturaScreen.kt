@@ -77,6 +77,7 @@ import cl.duoc.teqgastos.data.local.entities.GastoEntity
 import cl.duoc.teqgastos.data.local.entities.RendicionEntity
 import cl.duoc.teqgastos.domain.validators.GastoValidator
 import cl.duoc.teqgastos.ui.components.TeqAjustesSection
+import cl.duoc.teqgastos.ui.components.TeqApiComboBox
 import cl.duoc.teqgastos.ui.components.TeqAppHeader
 import cl.duoc.teqgastos.ui.components.TeqBottomNav
 import cl.duoc.teqgastos.ui.components.TeqReportesSection
@@ -617,7 +618,26 @@ fun JefaturaScreen(
                         lineHeight = 17.sp
                     )
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // Combo Box de motivos estandarizados de auditoría desde GET /api/v1/catalogos
+                    if (uiState.motivosRevisionCatalogo.isNotEmpty()) {
+                        val motivoActivo = uiState.motivosRevisionCatalogo.firstOrNull {
+                            it.codigo == uiState.motivoSeleccionadoCodigo
+                        }
+                        TeqApiComboBox(
+                            label = "Motivo de Revisión (Catálogo API)",
+                            options = uiState.motivosRevisionCatalogo,
+                            selectedText = motivoActivo?.etiqueta ?: "Seleccionar motivo sugerido...",
+                            selectedSubtitle = motivoActivo?.subtitulo,
+                            onOptionSelected = viewModel::onMotivoCatalogoSeleccionado,
+                            optionTitle = { it.etiqueta },
+                            optionSubtitle = { it.subtitulo },
+                            isSelected = { it.codigo == uiState.motivoSeleccionadoCodigo },
+                            loadedFromApi = uiState.catalogosDesdeApi
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
 
                     // Campo de comentario obligatorio validado con ValidatedTextField (ícono de error + AnimatedVisibility)
                     ValidatedTextField(

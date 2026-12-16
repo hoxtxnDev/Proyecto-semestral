@@ -3,14 +3,17 @@ package cl.duoc.teqgastos.data.remote.api
 import cl.duoc.teqgastos.data.remote.dto.ActualizarEstadoRequestDto
 import cl.duoc.teqgastos.data.remote.dto.ActualizarRendicionRequestDto
 import cl.duoc.teqgastos.data.remote.dto.ApiHealthDto
+import cl.duoc.teqgastos.data.remote.dto.CatalogosFormularioDto
 import cl.duoc.teqgastos.data.remote.dto.CrearRendicionRequestDto
 import cl.duoc.teqgastos.data.remote.dto.ErpExportRequestDto
 import cl.duoc.teqgastos.data.remote.dto.ErpExportResponseDto
 import cl.duoc.teqgastos.data.remote.dto.GastoDto
 import cl.duoc.teqgastos.data.remote.dto.LoginRequestDto
 import cl.duoc.teqgastos.data.remote.dto.LoginResponseDto
+import cl.duoc.teqgastos.data.remote.dto.OpcionCatalogoDto
 import cl.duoc.teqgastos.data.remote.dto.RendicionDto
 import cl.duoc.teqgastos.data.remote.dto.TeqRutaTrasladoDto
+import cl.duoc.teqgastos.data.remote.dto.UsuarioDto
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -32,6 +35,17 @@ interface TeqGastosApiService {
 
     @GET("health")
     suspend fun checkHealth(): ApiHealthDto
+
+    @GET("catalogos")
+    suspend fun obtenerCatalogos(): CatalogosFormularioDto
+
+    @POST("catalogos")
+    suspend fun crearOpcionCatalogo(
+        @Body request: OpcionCatalogoDto
+    ): OpcionCatalogoDto
+
+    @GET("auth/usuarios")
+    suspend fun obtenerUsuarios(): List<UsuarioDto>
 
     @POST("auth/login")
     suspend fun login(

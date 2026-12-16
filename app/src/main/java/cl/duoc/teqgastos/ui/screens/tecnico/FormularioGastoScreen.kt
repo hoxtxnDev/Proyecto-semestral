@@ -74,7 +74,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cl.duoc.teqgastos.data.local.entities.GastoEntity
+import cl.duoc.teqgastos.domain.model.OpcionCatalogoUi
 import cl.duoc.teqgastos.domain.validators.GastoValidator
+import cl.duoc.teqgastos.ui.components.TeqApiComboBox
 import cl.duoc.teqgastos.ui.components.TeqAppHeader
 import cl.duoc.teqgastos.ui.components.TeqBottomNav
 import cl.duoc.teqgastos.ui.components.TeqPrimaryButton
@@ -121,7 +123,7 @@ fun FormularioGastoScreen(
             viewModel.onFotoCapturada(uriCapturada.toString())
         } else if (uriCapturada != null) {
             // Si el emulador cancela o carece de hardware de cámara configurado, asigna el URI generado
-            // para no bloquear la defensa en vivo en emuladores básicos
+            // como respaldo seguro en entornos virtualizados
             viewModel.onFotoCapturada(uriCapturada.toString())
         }
     }
@@ -248,60 +250,23 @@ fun FormularioGastoScreen(
                 }
 
                 // =============================================================
-                // 1. TARJETA CENTRO DE COSTO ACTIVO (.cost-center-card)
+                // 1. COMBO BOX CENTRO DE COSTO ACTIVO (DESDE API GET /catalogos)
                 // =============================================================
-                Surface(
-                    onClick = viewModel::alternarCentroCosto,
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, TeqCardBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(13.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(39.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(TeqTealIconBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AccountBalanceWallet,
-                                contentDescription = null,
-                                tint = TeqTealDark,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "CENTRO DE COSTO ACTIVO",
-                                color = TeqMutedText,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.8.sp
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = uiState.centroCostoActivo,
-                                color = TeqNavy,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = "Cambiar centro de costo",
-                            tint = TeqMutedText,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                val centroActualObj = uiState.catalogos.centrosCosto.firstOrNull {
+                    it.codigo.equals(uiState.centroCostoActivo.trim(), ignoreCase = true)
                 }
+                TeqApiComboBox(
+                    label = "Centro de Costo Activo (Catálogo API)",
+                    options = uiState.catalogos.centrosCosto,
+                    selectedText = centroActualObj?.etiqueta ?: uiState.centroCostoActivo,
+                    selectedSubtitle = centroActualObj?.subtitulo,
+                    onOptionSelected = { opcion -> viewModel.onCentroCostoActivoChange(opcion.codigo) },
+                    optionTitle = { it.etiqueta },
+                    optionSubtitle = { it.subtitulo },
+                    isSelected = { it.codigo.equals(uiState.centroCostoActivo.trim(), ignoreCase = true) },
+                    loadedFromApi = uiState.catalogos.cargadoDesdeApi,
+                    leadingIcon = Icons.Default.AccountBalanceWallet
+                )
 
                 Spacer(modifier = Modifier.height(13.dp))
 
@@ -387,54 +352,32 @@ fun FormularioGastoScreen(
 
                         Spacer(modifier = Modifier.height(13.dp))
 
-                        // Selector de Moneda (CLP / UF / USD)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Moneda de origen",
-                                color = TeqLabelText,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(
-                                    GastoEntity.MONEDA_CLP,
-                                    GastoEntity.MONEDA_UF,
-                                    GastoEntity.MONEDA_USD
-                                ).forEach { codigoMoneda ->
-                                    val activa = uiState.moneda == codigoMoneda
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (activa) TeqTealSoft else Color(0xFFF0F3F5))
-                                            .border(
-                                                width = 1.dp,
-                                                color = if (activa) TeqTeal else Color.Transparent,
-                                                shape = RoundedCornerShape(8.dp)
-                                            )
-                                            .clickable { viewModel.onMonedaChange(codigoMoneda) }
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = codigoMoneda,
-                                            color = if (activa) TeqTealDark else TeqLabelText,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                    }
-                                }
-                            }
+                        // Combo Box de Moneda de origen desde GET /api/v1/catalogos
+                        val monedaActivaObj = uiState.catalogos.monedas.firstOrNull {
+                            it.codigo.equals(uiState.moneda, ignoreCase = true)
                         }
+                        TeqApiComboBox(
+                            label = "Moneda de origen (Catálogo API)",
+                            options = uiState.catalogos.monedas,
+                            selectedText = monedaActivaObj?.let { "${it.etiqueta}${if (!it.subtitulo.isNullOrBlank()) " · ${it.subtitulo}" else ""}" } ?: uiState.moneda,
+                            onOptionSelected = { opcion -> viewModel.onMonedaChange(opcion.codigo) },
+                            optionTitle = { it.etiqueta },
+                            optionSubtitle = { it.subtitulo },
+                            isSelected = { it.codigo.equals(uiState.moneda, ignoreCase = true) },
+                            loadedFromApi = uiState.catalogos.cargadoDesdeApi
+                        )
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        val catActiva = uiState.opcionCategoriaActiva
+                        val etiquetaTopeCat = catActiva.subtitulo
+                            ?: catActiva.topeMaximoClp?.let { GastoValidator.formatearClp(it) }
+                            ?: "$15.000/día"
 
                         ValidatedTextField(
                             value = uiState.montoTexto,
                             onValueChange = viewModel::onMontoChange,
-                            label = "Monto (${uiState.categoriaSeleccionada.nombreVisible}: máx ${uiState.categoriaSeleccionada.topeEtiqueta})",
+                            label = "Monto (${catActiva.etiqueta}: máx $etiquetaTopeCat)",
                             placeholder = "0",
                             suffixText = uiState.moneda,
                             errorMessage = uiState.montoError,
@@ -442,9 +385,7 @@ fun FormularioGastoScreen(
                         )
 
                         // Alerta visual de Tope por Categoría (Preventiva >= 80% y Crítica > 100%)
-                        val topeCategoriaActualClp = GastoValidator.obtenerTopeCategoriaClp(
-                            uiState.categoriaSeleccionada.codigo
-                        ) ?: GastoValidator.TOPE_ALIMENTACION_CLP
+                        val topeCategoriaActualClp = uiState.topeCategoriaActivaClp
                         val porcentajeTope = if (topeCategoriaActualClp > 0) {
                             (uiState.montoConvertidoClp / topeCategoriaActualClp) * 100.0
                         } else {
@@ -483,7 +424,7 @@ fun FormularioGastoScreen(
                                         text = if (superaTope) {
                                             "Alerta de Tope Excedido: ${GastoValidator.formatearClp(uiState.montoConvertidoClp)} CLP supera el máximo permitido (${GastoValidator.formatearClp(topeCategoriaActualClp)} CLP)."
                                         } else {
-                                            "Alerta preventiva de tope: Has alcanzado el ${porcentajeTope.toInt()}% del límite de ${uiState.categoriaSeleccionada.nombreVisible} (${uiState.categoriaSeleccionada.topeEtiqueta})."
+                                            "Alerta preventiva de tope: Has alcanzado el ${porcentajeTope.toInt()}% del límite de ${catActiva.etiqueta} ($etiquetaTopeCat)."
                                         },
                                         color = colorTextoAlerta,
                                         fontSize = 10.sp,
@@ -582,7 +523,7 @@ fun FormularioGastoScreen(
                             }
                         }
 
-                        // Selector de categorías
+                        // Combo Box + mosaico de Categorías alimentado desde GET /api/v1/catalogos
                         Spacer(modifier = Modifier.height(18.dp))
                         Box(
                             modifier = Modifier
@@ -592,15 +533,20 @@ fun FormularioGastoScreen(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        Text(
-                            text = "Categoría",
-                            color = TeqLabelText,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                        TeqApiComboBox(
+                            label = "Categoría del Gasto (Catálogo API)",
+                            options = uiState.catalogos.categoriasGasto,
+                            selectedText = catActiva.etiqueta,
+                            selectedSubtitle = "Tope corporativo: $etiquetaTopeCat (${catActiva.codigo})",
+                            onOptionSelected = { opcion -> viewModel.onCategoriaCodigoChange(opcion.codigo) },
+                            optionTitle = { it.etiqueta },
+                            optionSubtitle = { "${it.subtitulo ?: ""} · Código: ${it.codigo}" },
+                            isSelected = { it.codigo.equals(uiState.categoriaCodigo, ignoreCase = true) },
+                            loadedFromApi = uiState.catalogos.cargadoDesdeApi
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
-                        val filasCategorias = CategoriaGastoUi.entries.chunked(3)
+                        val filasCategorias = uiState.catalogos.categoriasGasto.chunked(3)
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             filasCategorias.forEach { fila ->
                                 Row(
@@ -608,11 +554,11 @@ fun FormularioGastoScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     fila.forEach { cat ->
-                                        val seleccionada = uiState.categoriaSeleccionada == cat
+                                        val seleccionada = uiState.categoriaCodigo.equals(cat.codigo, ignoreCase = true)
                                         FormularioCategoryTile(
                                             categoria = cat,
                                             seleccionada = seleccionada,
-                                            onClick = { viewModel.onCategoriaChange(cat) },
+                                            onClick = { viewModel.onCategoriaCodigoChange(cat.codigo) },
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
@@ -1143,18 +1089,22 @@ fun FormularioGastoScreen(
 
 @Composable
 private fun FormularioCategoryTile(
-    categoria: CategoriaGastoUi,
+    categoria: OpcionCatalogoUi,
     seleccionada: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val icono: ImageVector = when (categoria) {
-        CategoriaGastoUi.ALIMENTACION -> Icons.Default.Restaurant
-        CategoriaGastoUi.ALOJAMIENTO -> Icons.Default.Hotel
-        CategoriaGastoUi.COMBUSTIBLE -> Icons.Default.LocalGasStation
-        CategoriaGastoUi.PEAJE_ESTAC -> Icons.Default.LocalParking
-        CategoriaGastoUi.INSUMOS -> Icons.Default.Receipt
+    val icono: ImageVector = when (categoria.codigo.trim().uppercase()) {
+        GastoEntity.CAT_ALIMENTACION -> Icons.Default.Restaurant
+        GastoEntity.CAT_ALOJAMIENTO -> Icons.Default.Hotel
+        GastoEntity.CAT_COMBUSTIBLE -> Icons.Default.LocalGasStation
+        GastoEntity.CAT_PEAJE_ESTACIONAMIENTO -> Icons.Default.LocalParking
+        GastoEntity.CAT_INSUMOS -> Icons.Default.Receipt
+        else -> Icons.Default.Receipt
     }
+    val subtituloTope = categoria.subtitulo
+        ?: categoria.topeMaximoClp?.let { GastoValidator.formatearClp(it) }
+        ?: "Según tope API"
 
     Column(
         modifier = modifier
@@ -1180,14 +1130,14 @@ private fun FormularioCategoryTile(
         ) {
             Icon(
                 imageVector = icono,
-                contentDescription = categoria.nombreVisible,
+                contentDescription = categoria.etiqueta,
                 tint = Color.White,
                 modifier = Modifier.size(19.dp)
             )
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = categoria.nombreVisible,
+            text = categoria.etiqueta,
             color = Color(0xFF40516A),
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
@@ -1196,7 +1146,7 @@ private fun FormularioCategoryTile(
             textAlign = TextAlign.Center
         )
         Text(
-            text = categoria.topeEtiqueta,
+            text = subtituloTope,
             color = TeqMutedText,
             fontSize = 8.sp,
             textAlign = TextAlign.Center

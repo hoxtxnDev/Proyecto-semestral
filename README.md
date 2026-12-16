@@ -1,6 +1,6 @@
 # 📱 TeqGastos — Sistema Móvil y Microservicios de Rendición de Gastos en Terreno (TEQMED SPA)
 
-Aplicación móvil nativa para **Android (100% Kotlin + Jetpack Compose + Material Design 3)** integrada en tiempo real con **Microservicios propios en Spring Boot 3 (Java 17 + JPA + Base de Datos H2 persistente)** y **APIs REST externas (`mindicador.cl` y `OpenStreetMap Nominatim`)**, con persistencia **Offline-First en Room v2**, **115 pruebas unitarias (`JUnit 4 + MockK + MockWebServer`, 90,01% cobertura de líneas JaCoCo)** y **APK de producción firmado digitalmente con llave `.jks`**.
+Aplicación móvil nativa para **Android (100% Kotlin + Jetpack Compose + Material Design 3)** integrada de extremo a extremo con **Microservicios propios en Spring Boot 3 (Java 17 + JPA + Base de Datos H2 persistente)** —incluyendo **todos los Combo Boxes alimentados desde base de datos vía API REST**— y **APIs REST externas (`mindicador.cl` y `OpenStreetMap Nominatim`)**, con persistencia **Offline-First en Room v2**, **116 pruebas unitarias Android (`JUnit 4 + MockK + MockWebServer`, 90,54% cobertura de líneas JaCoCo) + 5 suites de pruebas Spring Boot (`mvnw test`)** y **APK de producción firmado digitalmente con llave `.jks`**.
 
 ---
 
@@ -8,7 +8,7 @@ Aplicación móvil nativa para **Android (100% Kotlin + Jetpack Compose + Materi
 
 - **Nombre del Proyecto:** **TeqGastos** (*Sistema Corporativo de Rendición, Auditoría y Reembolso de Gastos en Terreno*).
 - **Organización Caso de Estudio:** **TEQMED SPA** (Ingeniería Biomédica y Soporte Clínico en Hospitales del Sur de Chile — Sede Concepción, Región del Biobío).
-- **Asignatura:** `DSY1105 — Desarrollo de Aplicaciones Móviles` (Evaluación Parcial 4 y Defensa Individual Evaluación Parcial 5 — Duoc UC).
+- **Asignatura:** `DSY1105 — Desarrollo de Aplicaciones Móviles` (Duoc UC).
 
 ---
 
@@ -65,7 +65,7 @@ El backend propio está construido como proyecto multimódulo Maven con **Java 1
 | :--- | :---: | :--- | :--- |
 | **`api-gateway`** | `:8080` | — (Gateway MVC) | Punto único para la app Android (`http://10.0.2.2:8080/api/v1/` o túnel `ngrok`). Expone `GET /api/v1/health` y enruta hacia `:8081`–`:8084`. |
 | **`auth-service`** | `:8081` | `jdbc:h2:file:./data/teqgastos_auth_db` | `POST /api/v1/auth/login` (emite token JWT y perfil por rol)<br>`GET /api/v1/auth/usuarios`<br>`GET /api/v1/auth/health` |
-| **`rendiciones-service`** | `:8082` | `jdbc:h2:file:./data/teqgastos_rendiciones_db` | `GET /api/v1/rendiciones?rol={rol}&estado={estado}` (**Read**)<br>`GET /api/v1/rendiciones/{id}` (**Read**)<br>`POST /api/v1/rendiciones` (**Create**)<br>`PUT /api/v1/rendiciones/{id}` (**Update** Centro Costo / Medio Pago)<br>`PATCH /api/v1/rendiciones/{id}/estado` (**Update** Flujo Jefatura / Finanzas)<br>`DELETE /api/v1/rendiciones/{id}` (**Delete** carpeta + cascada)<br>`POST /api/v1/rendiciones/{id}/gastos` (**Create** boleta)<br>`DELETE /api/v1/rendiciones/{id}/gastos/{gastoId}` (**Delete** boleta) |
+| **`rendiciones-service`** | `:8082` | `jdbc:h2:file:./data/teqgastos_rendiciones_db` | `GET /api/v1/catalogos` (**Combo Boxes dinámicos**: Centros de Costo, Medios de Pago, Categorías + Topes CLP, Monedas y Motivos de Revisión desde tabla `CATALOGO_OPCIONES`)<br>`POST /api/v1/catalogos` y `DELETE /api/v1/catalogos/{id}` (CRUD de opciones de Combo Box)<br>`GET /api/v1/rendiciones?rol={rol}&estado={estado}` (**Read**)<br>`GET /api/v1/rendiciones/{id}` (**Read**)<br>`POST /api/v1/rendiciones` (**Create**)<br>`PUT /api/v1/rendiciones/{id}` (**Update** Centro Costo / Medio Pago)<br>`PATCH /api/v1/rendiciones/{id}/estado` (**Update** Flujo Jefatura / Finanzas)<br>`DELETE /api/v1/rendiciones/{id}` (**Delete** carpeta + cascada)<br>`POST /api/v1/rendiciones/{id}/gastos` (**Create** boleta)<br>`DELETE /api/v1/rendiciones/{id}/gastos/{gastoId}` (**Delete** boleta) |
 | **`teqruta-service`** | `:8083` | `jdbc:h2:file:./data/teqgastos_teqruta_db` | `GET /api/v1/teqruta/traslados/ultimo?tecnicoId={id}`<br>`GET /api/v1/teqruta/traslados` |
 | **`finanzas-erp-service`** | `:8084` | `jdbc:h2:file:./data/teqgastos_finanzas_erp_db` | `POST /api/v1/finanzas/erp/exportar` (registra lote contable e invoca inter-servicio `PATCH` sobre `rendiciones-service` para marcar `PAGADA_ERP`)<br>`GET /api/v1/finanzas/erp/lotes` |
 
@@ -98,24 +98,25 @@ iniciar-microservicios.bat
 3. En la pantalla de **Login** (o en la pestaña **Ajustes**), despliega la tarjeta **"API REST"** y presiona el botón **"Spring Boot (10.0.2.2:8080)"** (si usas dispositivo físico por USB/Wi-Fi, expón el puerto `8080` con `ngrok http 8080` y pega la URL HTTPS del túnel).
 4. Verás la confirmación `Conexión OK (Backend REST · UP)`: a partir de ese momento todo el CRUD se persiste en vivo tanto en **Room** como en **Spring Boot + H2**.
 
-### Paso 4 — Ejecutar las Pruebas Unitarias y el Reporte de Cobertura (`>= 80%`)
+### Paso 4 — Ejecutar las Pruebas Unitarias y el Reporte de Cobertura
 ```bash
-# 1. Pruebas unitarias Android (115 tests con JUnit 4 + MockK + MockWebServer) + Reporte JaCoCo
+# 1. Pruebas unitarias Android (116 tests con JUnit 4 + MockK + MockWebServer) + Reporte JaCoCo
 ./gradlew testDebugUnitTest jacocoLogicTestReport
 
-# 2. Pruebas de integración de los 5 módulos Spring Boot (JUnit 5 + MockMvc + H2)
-cd backend-microservicios && mvn test
+# 2. Pruebas de integración y unitarias de los 5 microservicios Spring Boot (Maven Wrapper incluido)
+cd backend-microservicios && ./mvnw test
 ```
+*(En Windows también puedes ejecutar `backend-microservicios\run-tests.bat`.)*
 
 **Resultados verificados de Cobertura de Lógica (`app/build/reports/jacoco/jacocoLogicTestReport/html/index.html`):**
-- **Total de Pruebas Móviles:** `115 pruebas` en `17 suites` (`0 fallos`, `0 errores`).
-- **Cobertura de Líneas (JaCoCo):** **`90,01%`** (`1.983 / 2.203` líneas cubiertas — supera el `80%` exigido por rúbrica).
-- **Cobertura de Instrucciones (JaCoCo):** **`88,20%`** (`12.522 / 14.198`).
-- **Cobertura de Clases (JaCoCo):** **`94,55%`** (`52 / 55` clases de lógica evaluadas: `domain/validators` `94,4%`, `ui/screens/jefatura` `95,6%`, `ui/screens/tecnico` `93,6%`, `ui/screens/finanzas` `90,6%`, `data/remote/mapper` `89,8%`, `data/repository` `87,5%`).
+- **Total de Pruebas Móviles:** `116 pruebas` en `17 suites` (`0 fallos`, `0 errores`) + **5 suites de pruebas Spring Boot** (`AuthControllerTest`, `RendicionesIntegrationTest`, `TeqRutaServiceTest`, `FinanzasErpServiceTest`, `ApiGatewayApplicationTest`).
+- **Cobertura de Líneas (JaCoCo):** **`90,54%`** (`2.192 / 2.421` líneas cubiertas).
+- **Cobertura de Instrucciones (JaCoCo):** **`88,78%`** (`14.539 / 16.377`).
+- **Cobertura de Clases (JaCoCo):** **`95,16%`** (`59 / 62` clases de lógica evaluadas).
 
 ---
 
-## 6. 🔐 Generación de APK Firmado Digitalmente y Archivo `.jks` (`IE 3.3.1`)
+## 6. 🔐 Generación de APK Firmado Digitalmente y Archivo `.jks`
 
 El proyecto incluye todos los artefactos exigidos para publicación y verificación criptográfica:
 

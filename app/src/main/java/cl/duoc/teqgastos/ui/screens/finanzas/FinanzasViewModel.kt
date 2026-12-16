@@ -8,7 +8,10 @@ import cl.duoc.teqgastos.data.local.entities.GastoEntity
 import cl.duoc.teqgastos.data.local.entities.RendicionEntity
 import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
 import cl.duoc.teqgastos.data.remote.core.ApiResult
+import cl.duoc.teqgastos.data.remote.core.ApiRuntimeConfig
 import cl.duoc.teqgastos.data.repository.TeqGastosRepository
+import cl.duoc.teqgastos.domain.model.CatalogosFormulario
+import cl.duoc.teqgastos.domain.model.OpcionCatalogoUi
 import cl.duoc.teqgastos.domain.validators.GastoValidator
 import cl.duoc.teqgastos.utils.CsvExporter
 import cl.duoc.teqgastos.utils.ResultadoExportacionCsv
@@ -52,7 +55,10 @@ data class FinanzasUiState(
     val loteErpRemotoId: String? = null,
     val sincronizandoApi: Boolean = false,
     val isOnline: Boolean = true,
-    val mensajeExito: String? = null
+    val mensajeExito: String? = null,
+    val categoriasCatalogo: List<OpcionCatalogoUi> = CatalogosFormulario.DEFAULT_OFFLINE.categoriasGasto,
+    val categoriaFiltroCodigo: String = "TODAS",
+    val catalogosDesdeApi: Boolean = false
 )
 
 /**
@@ -71,6 +77,22 @@ class FinanzasViewModel(
         viewModelScope.launch {
             repository.isOnline.collect { online ->
                 _uiState.update { it.copy(isOnline = online) }
+            }
+        }
+        viewModelScope.launch {
+            repository.catalogosFormulario.collect { catalogos ->
+                _uiState.update {
+                    it.copy(
+                        categoriasCatalogo = catalogos.categoriasGasto,
+                        catalogosDesdeApi = catalogos.cargadoDesdeApi
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            repository.sincronizarCatalogosFormulario()
+            if (!ApiRuntimeConfig.useMockBackend) {
+                repository.descargarRendicionesDesdeServidor(rol = UsuarioEntity.ROL_FINANZAS)
             }
         }
     }
@@ -116,6 +138,7 @@ class FinanzasViewModel(
     fun sincronizarConServidor() {
         viewModelScope.launch {
             _uiState.update { it.copy(sincronizandoApi = true) }
+            repository.sincronizarCatalogosFormulario()
             val subidas = repository.sincronizarPendientesConServidor()
             val bajadas = repository.descargarRendicionesDesdeServidor(rol = UsuarioEntity.ROL_FINANZAS)
             val mensaje = when {
@@ -147,6 +170,10 @@ class FinanzasViewModel(
 
     fun onSearchQueryChange(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun onCategoriaFiltroChange(codigo: String) {
+        _uiState.update { it.copy(categoriaFiltroCodigo = codigo) }
     }
 
     fun alternarFiltroPagadas() {

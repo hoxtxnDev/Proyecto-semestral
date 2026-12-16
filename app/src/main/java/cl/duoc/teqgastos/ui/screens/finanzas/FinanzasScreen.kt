@@ -56,9 +56,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cl.duoc.teqgastos.data.local.entities.GastoEntity
 import cl.duoc.teqgastos.data.local.entities.RendicionEntity
+import cl.duoc.teqgastos.domain.model.OpcionCatalogoUi
 import cl.duoc.teqgastos.domain.validators.GastoValidator
 import cl.duoc.teqgastos.ui.components.ResumenCategoriaReporte
 import cl.duoc.teqgastos.ui.components.TeqAjustesSection
+import cl.duoc.teqgastos.ui.components.TeqApiComboBox
 import cl.duoc.teqgastos.ui.components.TeqAppHeader
 import cl.duoc.teqgastos.ui.components.TeqBottomNav
 import cl.duoc.teqgastos.ui.components.TeqPrimaryButton
@@ -99,10 +101,13 @@ fun FinanzasScreen(
     val aprobadas = todosLosItems.filter { it.estado == RendicionEntity.ESTADO_APROBADA }
     val listaBase = if (uiState.mostrarPagadas) todosLosItems else aprobadas
     val listaFiltrada = listaBase.filter { item ->
-        uiState.searchQuery.isBlank() ||
+        val cumpleCategoria = uiState.categoriaFiltroCodigo == "TODAS" ||
+            item.categoria.equals(uiState.categoriaFiltroCodigo, ignoreCase = true)
+        val cumpleBusqueda = uiState.searchQuery.isBlank() ||
             item.nombreTecnico.contains(uiState.searchQuery, ignoreCase = true) ||
             item.folioBoleta.contains(uiState.searchQuery, ignoreCase = true) ||
             item.categoria.contains(uiState.searchQuery, ignoreCase = true)
+        cumpleCategoria && cumpleBusqueda
     }
 
     val totalDesembolso = listaFiltrada.sumOf { it.montoTotalClp }
@@ -148,20 +153,25 @@ fun FinanzasScreen(
                     .padding(horizontal = 17.dp, vertical = 17.dp)
             ) {
                 if (uiState.tabActiva == "Reportes") {
-                    val categoriasOficiales = listOf(
-                        GastoEntity.CAT_ALIMENTACION,
-                        GastoEntity.CAT_ALOJAMIENTO,
-                        GastoEntity.CAT_PEAJE_ESTACIONAMIENTO,
-                        GastoEntity.CAT_COMBUSTIBLE,
-                        GastoEntity.CAT_INSUMOS
-                    )
+                    val categoriasOficiales = uiState.categoriasCatalogo.map { it.codigo }.ifEmpty {
+                        listOf(
+                            GastoEntity.CAT_ALIMENTACION,
+                            GastoEntity.CAT_ALOJAMIENTO,
+                            GastoEntity.CAT_PEAJE_ESTACIONAMIENTO,
+                            GastoEntity.CAT_COMBUSTIBLE,
+                            GastoEntity.CAT_INSUMOS
+                        )
+                    }
                     val resumenFinanzas = categoriasOficiales.map { cat ->
                         val itemsCat = todosLosItems.filter { it.categoria.equals(cat, ignoreCase = true) }
+                        val topeApi = uiState.categoriasCatalogo.firstOrNull {
+                            it.codigo.equals(cat, ignoreCase = true)
+                        }?.topeMaximoClp
                         ResumenCategoriaReporte(
                             categoria = cat,
                             montoAcumuladoClp = itemsCat.sumOf { it.montoTotalClp },
                             cantidadBoletas = itemsCat.size,
-                            topeUnitarioClp = GastoValidator.obtenerTopeCategoriaClp(cat) ?: 0.0
+                            topeUnitarioClp = topeApi ?: GastoValidator.obtenerTopeCategoriaClp(cat) ?: 0.0
                         )
                     }
                     TeqReportesSection(
@@ -332,7 +342,30 @@ fun FinanzasScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Combo Box de filtro por categoría de gasto alimentado desde GET /api/v1/catalogos
+                val opcionesFiltroFinanzas = listOf(
+                    OpcionCatalogoUi(0, "CATEGORIA_GASTO", "TODAS", "Todas las categorías", null, "Mostrar todos los reembolsos")
+                ) + uiState.categoriasCatalogo
+                val filtroActivo = opcionesFiltroFinanzas.firstOrNull {
+                    it.codigo.equals(uiState.categoriaFiltroCodigo, ignoreCase = true)
+                } ?: opcionesFiltroFinanzas.first()
+
+                TeqApiComboBox(
+                    label = "Filtrar por Categoría (Catálogo API)",
+                    options = opcionesFiltroFinanzas,
+                    selectedText = filtroActivo.etiqueta,
+                    selectedSubtitle = filtroActivo.subtitulo,
+                    onOptionSelected = { op -> viewModel.onCategoriaFiltroChange(op.codigo) },
+                    optionTitle = { it.etiqueta },
+                    optionSubtitle = { it.subtitulo },
+                    isSelected = { it.codigo.equals(uiState.categoriaFiltroCodigo, ignoreCase = true) },
+                    loadedFromApi = uiState.catalogosDesdeApi,
+                    leadingIcon = Icons.Default.FilterList
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // =============================================================
                 // 2. ENCABEZADO DE DETALLE (.finance-list-header)

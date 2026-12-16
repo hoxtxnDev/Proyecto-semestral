@@ -83,7 +83,7 @@ flowchart TD
 
 ---
 
-## 3. ¿Por qué el MVP funciona bien y es sólido en Producción / Defensa?
+## 3. ¿Por qué la arquitectura del sistema es sólida en terreno y producción?
 
 1. **Arquitectura 100% Offline-First sin dependencia de servidores externos caídos:**
    - Los técnicos de TEQMED SPA operan en sótanos de hospitales y carreteras interurbanas sin señal estable. Al persistir todo en **Room (`SQLite`)** con relaciones `ForeignKey.CASCADE` y recalcular automáticamente el `montoTotalClp` de cada carpeta en una transacción local, la aplicación responde en **< 16ms** y jamás pierde una boleta.

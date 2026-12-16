@@ -7,7 +7,10 @@ import cl.duoc.teqgastos.data.local.entities.GastoEntity
 import cl.duoc.teqgastos.data.local.entities.RendicionEntity
 import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
 import cl.duoc.teqgastos.data.remote.core.ApiResult
+import cl.duoc.teqgastos.data.remote.core.ApiRuntimeConfig
 import cl.duoc.teqgastos.data.repository.TeqGastosRepository
+import cl.duoc.teqgastos.domain.model.CatalogosFormulario
+import cl.duoc.teqgastos.domain.model.OpcionCatalogoUi
 import cl.duoc.teqgastos.domain.validators.GastoValidator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -66,7 +69,10 @@ data class JefaturaUiState(
     val comentarioError: String? = null,
     val mensajeFeedback: String? = null,
     val sincronizandoApi: Boolean = false,
-    val isOnline: Boolean = true
+    val isOnline: Boolean = true,
+    val motivosRevisionCatalogo: List<OpcionCatalogoUi> = CatalogosFormulario.DEFAULT_OFFLINE.motivosRevision,
+    val motivoSeleccionadoCodigo: String = "",
+    val catalogosDesdeApi: Boolean = false
 )
 
 /**
@@ -88,25 +94,44 @@ class JefaturaViewModel(
                 _uiState.update { it.copy(isOnline = online) }
             }
         }
+        viewModelScope.launch {
+            repository.catalogosFormulario.collect { catalogos ->
+                _uiState.update {
+                    it.copy(
+                        motivosRevisionCatalogo = catalogos.motivosRevision,
+                        catalogosDesdeApi = catalogos.cargadoDesdeApi
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            repository.sincronizarCatalogosFormulario()
+            if (!ApiRuntimeConfig.useMockBackend) {
+                repository.descargarRendicionesDesdeServidor(rol = UsuarioEntity.ROL_JEFATURA)
+            }
+        }
     }
 
     val itemsEvaluacion: StateFlow<List<ItemEvaluacionJefatura>> = combine(
         repository.obtenerTodasLasRendiciones(),
         repository.obtenerTodosLosGastos(),
-        repository.tasasCambio
-    ) { rendiciones, gastos, tasas ->
+        repository.tasasCambio,
+        repository.catalogosFormulario
+    ) { rendiciones, gastos, tasas, catalogos ->
         val gastosPorRendicion = gastos.groupBy { it.rendicionId }
         rendiciones.map { rendicion ->
             val listaGastos = gastosPorRendicion[rendicion.id].orEmpty()
             val gastosAuditados = listaGastos.map { g ->
+                val topeCatalogo = catalogos.obtenerTopeCategoriaClp(g.categoria)
                 val errorTope = GastoValidator.validarTopePorCategoria(
                     categoria = g.categoria,
                     montoOriginal = g.montoOriginal,
                     moneda = g.moneda,
                     tasaUfClp = tasas.valorUfClp,
-                    tasaUsdClp = tasas.valorUsdClp
+                    tasaUsdClp = tasas.valorUsdClp,
+                    topeOverrideClp = topeCatalogo
                 )
-                val topeMax = GastoValidator.obtenerTopeCategoriaClp(g.categoria) ?: 0.0
+                val topeMax = topeCatalogo ?: GastoValidator.obtenerTopeCategoriaClp(g.categoria) ?: 0.0
                 GastoAuditadoUi(
                     gasto = g,
                     cumpleTope = (errorTope == null),
@@ -148,6 +173,7 @@ class JefaturaViewModel(
     fun sincronizarConServidor() {
         viewModelScope.launch {
             _uiState.update { it.copy(sincronizandoApi = true) }
+            repository.sincronizarCatalogosFormulario()
             val subidas = repository.sincronizarPendientesConServidor()
             val bajadas = repository.descargarRendicionesDesdeServidor(rol = UsuarioEntity.ROL_JEFATURA)
 
@@ -224,11 +250,17 @@ class JefaturaViewModel(
             it.copy(
                 itemEnModal = item,
                 accionModal = accion,
+                motivoSeleccionadoCodigo = "",
                 comentarioModal = "",
                 comentarioError = null,
                 mensajeFeedback = null
             )
         }
+    }
+
+    fun onMotivoCatalogoSeleccionado(motivo: OpcionCatalogoUi) {
+        _uiState.update { it.copy(motivoSeleccionadoCodigo = motivo.codigo) }
+        onComentarioModalChange(motivo.etiqueta)
     }
 
     fun cerrarModalRevision() {

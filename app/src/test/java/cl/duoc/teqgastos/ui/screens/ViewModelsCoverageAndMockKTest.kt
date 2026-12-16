@@ -3,6 +3,7 @@ package cl.duoc.teqgastos.ui.screens
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import cl.duoc.teqgastos.data.local.entities.GastoEntity
 import cl.duoc.teqgastos.data.local.entities.RendicionEntity
 import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
@@ -19,6 +20,7 @@ import cl.duoc.teqgastos.data.remote.core.onSuccess
 import cl.duoc.teqgastos.data.remote.datasource.TeqGastosRemoteDataSource
 import cl.duoc.teqgastos.data.remote.dto.ActualizarRendicionRequestDto
 import cl.duoc.teqgastos.data.remote.dto.GastoDto
+import cl.duoc.teqgastos.data.remote.dto.OpcionCatalogoDto
 import cl.duoc.teqgastos.data.remote.dto.RendicionDto
 import cl.duoc.teqgastos.data.remote.mock.TeqGastosMockInterceptor
 import cl.duoc.teqgastos.data.repository.FakeTeqGastosDao
@@ -49,11 +51,15 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,7 +71,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Suite integral de pruebas de lógica de aplicación y negocio (`IE 3.2.1` y `IE 3.2.2`)
+ * Suite integral de pruebas de lógica de aplicación y negocio
  * con **JUnit 4 + MockK**, verificando ViewModels, Repositorio, Mock REST CRUD, Modelos y Factories.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -469,5 +475,83 @@ class ViewModelsCoverageAndMockKTest {
 
         repo.registrarPagoFinanzas(401, "PAG-401")
         assertEquals(RendicionEntity.ESTADO_PAGADA_ERP, repo.obtenerRendicionPorId(401).first()?.estado)
+    }
+
+    @Test
+    fun catalogosComboBoxEndToEnd_pueblanTodosLosViewModelsYValidanTopesDinamicosDeLaApi() = runTest {
+        ApiRuntimeConfig.setUseMockBackend(true)
+        val interceptor = TeqGastosMockInterceptor()
+        val client = RetrofitClientFactory.createOkHttpClient(
+            interceptors = listOf(interceptor),
+            enableLogging = false
+        )
+        val api = RetrofitClientFactory.createRetrofit(
+            ApiConfig.TEQGASTOS_API_BASE_URL,
+            client
+        ).create(TeqGastosApiService::class.java)
+        val remote = TeqGastosRemoteDataSource(api)
+
+        // Agregar una nueva categoría y un nuevo centro de costo en la API antes de cargar los Combo Boxes
+        val nuevaCat = remote.crearOpcionCatalogo(
+            OpcionCatalogoDto(
+                tipo = "CATEGORIA_GASTO",
+                codigo = "TRANSPORTE_AEREO",
+                etiqueta = "Pasaje Aéreo Clínico",
+                topeMaximoClp = 120_000.0,
+                subtitulo = "$120.000/vuelo",
+                orden = 6
+            )
+        )
+        assertTrue(nuevaCat is ApiResult.Success)
+
+        val repo = TeqGastosRepository(
+            dao = FakeTeqGastosDao(),
+            teqGastosRemote = remote,
+            networkMonitor = StaticNetworkMonitor(true)
+        )
+
+        val authVm = AuthViewModel(repo)
+        val authState = withContext(Dispatchers.Default) {
+            withTimeout(5_000L) {
+                authVm.uiState.first { it.usuariosCargadosDesdeApi && it.usuariosCatalogoApi.size == 3 }
+            }
+        }
+        assertEquals(3, authState.usuariosCatalogoApi.size)
+        authVm.seleccionarUsuarioCatalogo(authState.usuariosCatalogoApi[1])
+        assertEquals("jefatura@teqmed.cl", authVm.uiState.value.email)
+
+        val tecnicoVm = TecnicoViewModel(repo, tecnicoId = 1, nombreTecnico = "Carlos Muñoz")
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000L) {
+                tecnicoVm.uiState.first { it.catalogos.cargadoDesdeApi }
+            }
+        }
+        assertTrue(tecnicoVm.centrosCostoDisponibles.any { it.contains("CC-310") })
+
+        tecnicoVm.onCentroCostoActivoChange("CC-310 · Clínica Biobío Urgencias")
+        assertEquals("CC-310 · Clínica Biobío Urgencias", tecnicoVm.uiState.value.centroCostoActivo)
+
+        tecnicoVm.onCategoriaCodigoChange("TRANSPORTE_AEREO")
+        assertEquals(120_000.0, tecnicoVm.uiState.value.topeCategoriaActivaClp, 0.01)
+
+        tecnicoVm.onMontoChange("100000")
+        assertNull("100.000 CLP debe ser válido para tope API de 120.000 CLP", tecnicoVm.uiState.value.montoError)
+
+        tecnicoVm.onMontoChange("135000")
+        assertNotNull("135.000 CLP debe exceder tope API de 120.000 CLP", tecnicoVm.uiState.value.montoError)
+
+        val jefaturaVm = JefaturaViewModel(repo)
+        val primerMotivo = jefaturaVm.uiState.value.motivosRevisionCatalogo.first()
+        jefaturaVm.onMotivoCatalogoSeleccionado(primerMotivo)
+        assertEquals(primerMotivo.etiqueta, jefaturaVm.uiState.value.comentarioModal)
+
+        val finanzasVm = FinanzasViewModel(repo)
+        finanzasVm.onCategoriaFiltroChange("TRANSPORTE_AEREO")
+        assertEquals("TRANSPORTE_AEREO", finanzasVm.uiState.value.categoriaFiltroCodigo)
+
+        authVm.viewModelScope.cancel()
+        tecnicoVm.viewModelScope.cancel()
+        jefaturaVm.viewModelScope.cancel()
+        finanzasVm.viewModelScope.cancel()
     }
 }

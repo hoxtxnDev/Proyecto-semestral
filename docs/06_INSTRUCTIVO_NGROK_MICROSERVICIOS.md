@@ -248,13 +248,13 @@ Luego recompila/ejecuta la app desde Android Studio: la app iniciará automátic
 
 ---
 
-## 6. Inspeccionar Peticiones en Vivo Durante la Defensa (`ngrok Inspector`)
+## 6. Inspeccionar Peticiones HTTP en Tiempo Real (`ngrok Inspector`)
 
 Mientras pruebas la app en el emulador o celular, abre en tu navegador:
 ```text
 http://127.0.0.1:4040
 ```
-Desde el **ngrok Inspector** podrás mostrar al docente en tiempo real:
+Desde el **ngrok Inspector** podrás auditar en tiempo real:
 - Cada request HTTP (`POST /auth/login`, `POST /rendiciones`, `POST /rendiciones/{id}/gastos`, `PATCH /rendiciones/{id}/estado`, `GET /teqruta/traslados/ultimo`, `POST /finanzas/erp/exportar`).
 - Los headers inyectados automáticamente: `Authorization: Bearer ...`, `ngrok-skip-browser-warning: true`, `X-Client-App: TeqGastos-Android` y `X-Request-Id`.
 - Los cuerpos JSON enviados y recibidos junto al código HTTP y la latencia.

@@ -173,13 +173,15 @@ object GastoValidator {
         montoOriginal: Double,
         moneda: String = GastoEntity.MONEDA_CLP,
         tasaUfClp: Double = TASA_UF_CLP_DEFAULT,
-        tasaUsdClp: Double = TASA_USD_CLP_DEFAULT
+        tasaUsdClp: Double = TASA_USD_CLP_DEFAULT,
+        topeOverrideClp: Double? = null
     ): String? {
         if (montoOriginal <= 0.0) {
             return "El monto del gasto debe ser mayor a 0"
         }
 
-        val topeMaximoClp = obtenerTopeCategoriaClp(categoria)
+        val topeMaximoClp = topeOverrideClp?.takeIf { it > 0.0 }
+            ?: obtenerTopeCategoriaClp(categoria)
             ?: return "Categoría de gasto no reconocida ($categoria)"
 
         val montoEnClp = convertirAClp(
@@ -206,7 +208,8 @@ object GastoValidator {
         categoria: String,
         moneda: String = GastoEntity.MONEDA_CLP,
         tasaUfClp: Double = TASA_UF_CLP_DEFAULT,
-        tasaUsdClp: Double = TASA_USD_CLP_DEFAULT
+        tasaUsdClp: Double = TASA_USD_CLP_DEFAULT,
+        topeOverrideClp: Double? = null
     ): String? {
         val limpio = montoTexto.trim().replace(",", ".")
         if (limpio.isEmpty()) {
@@ -220,7 +223,8 @@ object GastoValidator {
             montoOriginal = monto,
             moneda = moneda,
             tasaUfClp = tasaUfClp,
-            tasaUsdClp = tasaUsdClp
+            tasaUsdClp = tasaUsdClp,
+            topeOverrideClp = topeOverrideClp
         )
     }
 

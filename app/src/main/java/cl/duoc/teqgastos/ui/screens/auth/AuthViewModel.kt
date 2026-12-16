@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
 import cl.duoc.teqgastos.data.remote.core.ApiConfig
+import cl.duoc.teqgastos.data.remote.core.ApiResult
 import cl.duoc.teqgastos.data.remote.core.ApiRuntimeConfig
 import cl.duoc.teqgastos.data.repository.TeqGastosRepository
 import cl.duoc.teqgastos.domain.validators.AuthValidator
@@ -63,7 +64,9 @@ data class LoginUiState(
     val origenAutenticacion: String? = null,
     val isOnline: Boolean = true,
     val modoMockActivo: Boolean = ApiRuntimeConfig.useMockBackend,
-    val backendUrlActiva: String = ApiRuntimeConfig.backendBaseUrl
+    val backendUrlActiva: String = ApiRuntimeConfig.backendBaseUrl,
+    val usuariosCatalogoApi: List<UsuarioEntity> = emptyList(),
+    val usuariosCargadosDesdeApi: Boolean = false
 ) {
     val esFormularioValido: Boolean
         get() = email.isNotBlank() &&
@@ -102,7 +105,63 @@ class AuthViewModel(
                         backendUrlActiva = settings.backendBaseUrl
                     )
                 }
+                cargarUsuariosDesdeApi()
             }
+        }
+    }
+
+    fun cargarUsuariosDesdeApi() {
+        viewModelScope.launch {
+            repository.sincronizarCatalogosFormulario()
+            when (val res = repository.obtenerUsuariosCatalogoApi()) {
+                is ApiResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            usuariosCatalogoApi = res.data,
+                            usuariosCargadosDesdeApi = true
+                        )
+                    }
+                }
+
+                is ApiResult.Error -> {
+                    if (_uiState.value.usuariosCatalogoApi.isEmpty()) {
+                        val fallback = PerfilDemo.entries.mapIndexed { idx, p ->
+                            UsuarioEntity(
+                                id = idx + 1,
+                                nombre = p.subtitulo,
+                                email = p.email,
+                                password = p.password,
+                                rol = p.rol,
+                                centroCostoAutorizado = "CC-104"
+                            )
+                        }
+                        _uiState.update {
+                            it.copy(
+                                usuariosCatalogoApi = fallback,
+                                usuariosCargadosDesdeApi = false
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun seleccionarUsuarioCatalogo(usuario: UsuarioEntity) {
+        val perfil = PerfilDemo.entries.find {
+            it.email.equals(usuario.email.trim(), ignoreCase = true) ||
+                it.rol.equals(usuario.rol.trim(), ignoreCase = true)
+        }
+        val pwd = usuario.password.ifBlank { "123456" }
+        _uiState.update {
+            it.copy(
+                email = usuario.email,
+                emailError = AuthValidator.validarEmail(usuario.email),
+                password = pwd,
+                passwordError = AuthValidator.validarPassword(pwd),
+                authError = null,
+                perfilDemoActivo = perfil
+            )
         }
     }
 
@@ -138,8 +197,8 @@ class AuthViewModel(
     }
 
     /**
-     * Carga instantáneamente las credenciales de prueba para agilizar la demostración
-     * ante el docente evaluador ("Demo Técnico", "Demo Jefatura", "Demo Finanzas").
+     * Carga instantáneamente las credenciales de demostración por rol corporativo
+     * ("Demo Técnico", "Demo Jefatura", "Demo Finanzas").
      */
     fun seleccionarCredencialesDemo(
         perfil: PerfilDemo,

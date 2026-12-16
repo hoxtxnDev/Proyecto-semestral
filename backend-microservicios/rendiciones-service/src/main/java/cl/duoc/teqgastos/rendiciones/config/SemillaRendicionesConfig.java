@@ -2,6 +2,8 @@ package cl.duoc.teqgastos.rendiciones.config;
 
 import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.GastoPayload;
 import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.NuevaRendicionCmd;
+import cl.duoc.teqgastos.rendiciones.entity.CatalogoOpcionJpaEntity;
+import cl.duoc.teqgastos.rendiciones.repository.CatalogoOpcionRepository;
 import cl.duoc.teqgastos.rendiciones.repository.RendicionRepository;
 import cl.duoc.teqgastos.rendiciones.service.TeqRendicionManager;
 import java.util.List;
@@ -13,8 +15,40 @@ import org.springframework.context.annotation.Configuration;
 public class SemillaRendicionesConfig {
 
     @Bean
-    CommandLineRunner poblarDatosInicialesBiobio(RendicionRepository repo, TeqRendicionManager manager) {
+    CommandLineRunner poblarDatosInicialesBiobio(
+            RendicionRepository repo,
+            CatalogoOpcionRepository catalogoRepo,
+            TeqRendicionManager manager
+    ) {
         return args -> {
+            if (catalogoRepo.count() == 0) {
+                catalogoRepo.saveAll(List.of(
+                        new CatalogoOpcionJpaEntity("CENTRO_COSTO", "CC-104 · Operaciones Concepción", "CC-104 · Operaciones Concepción", null, "Sede Central Biobío", 1),
+                        new CatalogoOpcionJpaEntity("CENTRO_COSTO", "CC-MANT-CLINICO-01 · Hospital Regional", "CC-MANT-CLINICO-01 · Hospital Regional", null, "Soporte Imagenología", 2),
+                        new CatalogoOpcionJpaEntity("CENTRO_COSTO", "CC-208 · Soporte Biomédico Sur", "CC-208 · Soporte Biomédico Sur", null, "Terreno Los Ángeles / Chillán", 3),
+                        new CatalogoOpcionJpaEntity("CENTRO_COSTO", "CC-310 · Clínica Biobío Urgencias", "CC-310 · Clínica Biobío Urgencias", null, "Guardia Biomédica 24/7", 4),
+
+                        new CatalogoOpcionJpaEntity("MEDIO_PAGO", "FONDO_POR_RENDIR", "Fondo por Rendir", null, "Asignación anticipada técnico", 1),
+                        new CatalogoOpcionJpaEntity("MEDIO_PAGO", "TARJETA_CORPORATIVA", "Tarjeta Corporativa", null, "Cargo directo TEQMED SPA", 2),
+                        new CatalogoOpcionJpaEntity("MEDIO_PAGO", "DINERO_PROPIO", "Dinero Propio (Reembolso)", null, "Reembolso vía nómina ERP", 3),
+                        new CatalogoOpcionJpaEntity("MEDIO_PAGO", "TRANSFERENCIA_URGENCIA", "Transferencia Directa Terreno", null, "Autorización inmediata Jefatura", 4),
+
+                        new CatalogoOpcionJpaEntity("CATEGORIA_GASTO", "ALIMENTACION", "Alimentación", 15000.0, "$15.000/día", 1),
+                        new CatalogoOpcionJpaEntity("CATEGORIA_GASTO", "ALOJAMIENTO", "Alojamiento", 65000.0, "$65.000/noche", 2),
+                        new CatalogoOpcionJpaEntity("CATEGORIA_GASTO", "COMBUSTIBLE", "Combustible", 60000.0, "$60.000/carga", 3),
+                        new CatalogoOpcionJpaEntity("CATEGORIA_GASTO", "PEAJE_ESTACIONAMIENTO", "Peaje / Estac.", 25000.0, "$25.000/evento", 4),
+                        new CatalogoOpcionJpaEntity("CATEGORIA_GASTO", "INSUMOS", "Insumos", 50000.0, "$50.000/compra", 5),
+
+                        new CatalogoOpcionJpaEntity("MONEDA", "CLP", "CLP", null, "Peso Chileno", 1),
+                        new CatalogoOpcionJpaEntity("MONEDA", "UF", "UF", null, "Unidad de Fomento (mindicador.cl)", 2),
+                        new CatalogoOpcionJpaEntity("MONEDA", "USD", "USD", null, "Dólar Observado (mindicador.cl)", 3),
+
+                        new CatalogoOpcionJpaEntity("MOTIVO_REVISION", "COMPROBANTE_ILEGIBLE", "Comprobante fotográfico ilegible o borroso", null, "Solicitar nueva fotografía", 1),
+                        new CatalogoOpcionJpaEntity("MOTIVO_REVISION", "SUPERA_TOPE", "Monto excede tope corporativo autorizado por TEQMED SPA", null, "Requiere ajuste o rechazo", 2),
+                        new CatalogoOpcionJpaEntity("MOTIVO_REVISION", "FALTA_OT_CLINICA", "Falta indicar número de Orden de Trabajo clínica", null, "Observación subsanable", 3),
+                        new CatalogoOpcionJpaEntity("MOTIVO_REVISION", "FOLIO_NO_COINCIDE", "RUT o folio ingresado no coincide con boleta adjunta", null, "Corregir datos tributarios", 4)
+                ));
+            }
             if (repo.count() > 0) return;
             long ahora = System.currentTimeMillis();
 

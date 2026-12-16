@@ -39,7 +39,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Suite de pruebas unitarias con **JUnit 4 + MockK** (`IE 3.2.1` - Evaluación Parcial 4 y 5).
+ * Suite de pruebas unitarias con **JUnit 4 + MockK**.
  * Verifica aislamiento de dependencias con mocks (`coEvery`, `coVerify`) tanto en [TeqGastosRepository]
  * como en [TecnicoViewModel] y [ApiConfigViewModel], incluyendo operaciones CRUD completas (`POST`, `PUT`, `DELETE`).
  */

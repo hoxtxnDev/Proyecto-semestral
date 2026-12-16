@@ -4,6 +4,7 @@ import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.CambioEstadoCmd;
 import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.EditarRendicionCmd;
 import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.GastoPayload;
 import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.NuevaRendicionCmd;
+import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.OpcionCatalogoPayload;
 import cl.duoc.teqgastos.rendiciones.service.TeqRendicionManager;
 import java.util.Map;
 import org.springframework.context.annotation.Bean;
@@ -25,6 +26,17 @@ public class TeqRendicionRoutes {
                         "mode", "SPRING_BOOT",
                         "timestamp", System.currentTimeMillis()
                 )))
+                .GET("/api/v1/catalogos", req -> ServerResponse.ok().body(manager.consultarCatalogosFormulario()))
+                .GET("/api/v1/rendiciones/catalogos", req -> ServerResponse.ok().body(manager.consultarCatalogosFormulario()))
+                .POST("/api/v1/catalogos", req -> {
+                    OpcionCatalogoPayload cmd = req.body(OpcionCatalogoPayload.class);
+                    return ServerResponse.status(HttpStatus.CREATED).body(manager.registrarOpcionCatalogo(cmd));
+                })
+                .DELETE("/api/v1/catalogos/{id}", req -> {
+                    Integer id = Integer.valueOf(req.pathVariable("id"));
+                    boolean ok = manager.eliminarOpcionCatalogo(id);
+                    return ok ? ServerResponse.noContent().build() : ServerResponse.notFound().build();
+                })
                 .GET("/api/v1/rendiciones", req -> {
                     String rol = req.param("rol").orElse(null);
                     String estado = req.param("estado").orElse(null);

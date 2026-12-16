@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cl.duoc.teqgastos.data.local.entities.UsuarioEntity
 import cl.duoc.teqgastos.domain.validators.GastoValidator
+import cl.duoc.teqgastos.ui.components.TeqApiComboBox
 import cl.duoc.teqgastos.ui.components.TeqBrand
 import cl.duoc.teqgastos.ui.components.TeqPrimaryButton
 import cl.duoc.teqgastos.ui.components.ValidatedTextField
@@ -287,9 +288,31 @@ fun LoginScreen(
 
                 Spacer(modifier = Modifier.height(22.dp))
 
-                // Selector rápido de perfil de prueba (.profile-block / .role-selector)
+                // Combo Box de usuarios corporativos traído desde GET /api/v1/auth/usuarios
+                if (uiState.usuariosCatalogoApi.isNotEmpty()) {
+                    val usuarioSeleccionado = uiState.usuariosCatalogoApi.firstOrNull {
+                        it.email.equals(uiState.email.trim(), ignoreCase = true)
+                    }
+                    TeqApiComboBox(
+                        label = "Usuario corporativo (Catálogo API)",
+                        options = uiState.usuariosCatalogoApi,
+                        selectedText = usuarioSeleccionado?.nombre ?: uiState.email.ifBlank { "Seleccionar usuario..." },
+                        selectedSubtitle = usuarioSeleccionado?.let { "${it.rol} · ${it.email} · ${it.centroCostoAutorizado}" },
+                        onOptionSelected = { usr ->
+                            focusManager.clearFocus()
+                            viewModel.seleccionarUsuarioCatalogo(usr)
+                        },
+                        optionTitle = { it.nombre },
+                        optionSubtitle = { "${it.rol} · ${it.email} · ${it.centroCostoAutorizado}" },
+                        isSelected = { it.email.equals(uiState.email.trim(), ignoreCase = true) },
+                        loadedFromApi = uiState.usuariosCargadosDesdeApi
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
+
+                // Selector rápido de perfil corporativo (.profile-block / .role-selector)
                 Text(
-                    text = "PERFIL DE PRUEBA (SELECTOR RÁPIDO DEFENSA)",
+                    text = "ACCESO RÁPIDO POR PERFIL CORPORATIVO",
                     color = TeqMutedText,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.ExtraBold,

@@ -19,6 +19,7 @@ import cl.duoc.teqgastos.data.remote.dto.ErpExportRequestDto
 import cl.duoc.teqgastos.data.remote.dto.ErpExportResponseDto
 import cl.duoc.teqgastos.data.remote.mapper.IndicadoresMapper
 import cl.duoc.teqgastos.data.remote.mapper.RendicionMapper
+import cl.duoc.teqgastos.domain.model.CatalogosFormulario
 import cl.duoc.teqgastos.domain.model.TasasCambio
 import cl.duoc.teqgastos.domain.model.UbicacionResuelta
 import cl.duoc.teqgastos.utils.NativeResourcesHelper
@@ -27,6 +28,7 @@ import kotlin.math.abs
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 
 /**
@@ -57,6 +59,10 @@ class TeqGastosRepository(
         tokenProvider?.hasActiveToken ?: MutableStateFlow(false)
 
     val apiRuntimeSettings: StateFlow<ApiRuntimeSettings> = ApiRuntimeConfig.settings
+
+    private val _catalogosFormulario = MutableStateFlow(CatalogosFormulario.DEFAULT_OFFLINE)
+    /** Catálogos dinámicos para poblar todos los Combo Boxes desde la API (`GET /api/v1/catalogos`). */
+    val catalogosFormulario: StateFlow<CatalogosFormulario> = _catalogosFormulario.asStateFlow()
 
     private val teqRutaFallbackSequence = AtomicInteger(5020)
 
@@ -962,6 +968,62 @@ class TeqGastosRepository(
         val remote = teqGastosRemote
             ?: return ApiResult.Error.NetworkError("Cliente REST corporativo no inicializado.")
         return remote.checkHealth()
+    }
+
+    /**
+     * Descarga desde `GET /api/v1/catalogos` las listas dinámicas para todos los Combo Boxes
+     * (Centros de Costo, Medios de Pago, Categorías + Topes, Monedas y Motivos de Revisión).
+     */
+    suspend fun sincronizarCatalogosFormulario(): ApiResult<CatalogosFormulario> {
+        val remote = teqGastosRemote
+        if (remote != null && (ApiRuntimeConfig.useMockBackend || networkMonitor.isCurrentlyOnline())) {
+            when (val res = remote.obtenerCatalogos()) {
+                is ApiResult.Success -> {
+                    val mapeado = RendicionMapper.catalogosDtoToDomain(res.data)
+                    _catalogosFormulario.value = mapeado
+                    return ApiResult.Success(
+                        data = mapeado,
+                        fromCache = false,
+                        source = mapeado.fuente
+                    )
+                }
+
+                else -> {
+                    return ApiResult.Success(
+                        data = _catalogosFormulario.value,
+                        fromCache = true,
+                        source = _catalogosFormulario.value.fuente
+                    )
+                }
+            }
+        }
+        return ApiResult.Success(
+            data = _catalogosFormulario.value,
+            fromCache = true,
+            source = _catalogosFormulario.value.fuente
+        )
+    }
+
+    /**
+     * Consulta `GET /api/v1/auth/usuarios` para poblar el Combo Box de perfiles/usuarios en Login desde la API.
+     */
+    suspend fun obtenerUsuariosCatalogoApi(): ApiResult<List<UsuarioEntity>> {
+        val remote = teqGastosRemote
+        if (remote != null && (ApiRuntimeConfig.useMockBackend || networkMonitor.isCurrentlyOnline())) {
+            when (val res = remote.obtenerUsuarios()) {
+                is ApiResult.Success -> {
+                    val entidades = res.data.map { dto ->
+                        RendicionMapper.usuarioDtoToEntity(dto, passwordLocal = "123456")
+                    }
+                    if (entidades.isNotEmpty()) {
+                        return ApiResult.Success(entidades, fromCache = false, source = "TeqGastos Auth API")
+                    }
+                }
+
+                else -> Unit
+            }
+        }
+        return ApiResult.Error.NetworkError("Catálogo de usuarios disponible en modo local.")
     }
 
     fun configurarConexionBackend(url: String, useMock: Boolean): Boolean {

@@ -36,11 +36,11 @@ Todos los componentes visuales ([`TeqTheme.kt`](../app/src/main/java/cl/duoc/teq
 
 ---
 
-## 3. Guía Paso a Paso de Testing en Android Studio (Recorrido de 5 Minutos para la Defensa)
+## 3. Guía Paso a Paso de Testing Funcional en Android Studio
 
 ### Paso 1: Inicio de Sesión y Validación Reactiva (30 seg)
 1. Ejecutar la app en el emulador desde Android Studio (**Run `'app'`**).
-2. En [`LoginScreen`](../app/src/main/java/cl/duoc/teqgastos/ui/screens/auth/LoginScreen.kt), escribir un correo incompleto (ej. `tecnico@`) para mostrar al docente cómo [`ValidatedTextField`](../app/src/main/java/cl/duoc/teqgastos/ui/components/ValidatedTextField.kt) despliega el ícono rojo de error con animación `AnimatedVisibility`.
+2. En [`LoginScreen`](../app/src/main/java/cl/duoc/teqgastos/ui/screens/auth/LoginScreen.kt), escribir un correo incompleto (ej. `tecnico@`) para verificar cómo [`ValidatedTextField`](../app/src/main/java/cl/duoc/teqgastos/ui/components/ValidatedTextField.kt) despliega el ícono rojo de error con animación `AnimatedVisibility`.
 3. Tocar la tarjeta rápida **"Técnico"** (completa automáticamente `tecnico@teqmed.cl` / `123456` con check verde) y presionar **"Ingresar"**.
 
 ### Paso 2: Flujo Técnico en Terreno, TeqRuta, Cámara y GPS (2 min)

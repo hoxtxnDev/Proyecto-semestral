@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.CambioEstadoCmd;
+import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.CatalogosFormularioPayload;
 import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.EditarRendicionCmd;
 import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.GastoPayload;
 import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.NuevaRendicionCmd;
+import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.OpcionCatalogoPayload;
 import cl.duoc.teqgastos.rendiciones.dto.RendicionDtos.RendicionPayload;
 import cl.duoc.teqgastos.rendiciones.service.TeqRendicionManager;
 import java.util.List;
@@ -54,5 +56,24 @@ class RendicionesIntegrationTest {
 
         assertTrue(manager.borrarCarpeta(creada.id()));
         assertFalse(manager.buscarDetalle(creada.id()).isPresent());
+    }
+
+    @Test
+    void catalogosComboBoxSePersistenYConsultanDesdeBaseDeDatosH2() {
+        CatalogosFormularioPayload inicial = manager.consultarCatalogosFormulario();
+        assertFalse(inicial.centrosCosto().isEmpty());
+        assertFalse(inicial.mediosPago().isEmpty());
+        assertFalse(inicial.categoriasGasto().isEmpty());
+        assertFalse(inicial.monedas().isEmpty());
+        assertFalse(inicial.motivosRevision().isEmpty());
+
+        OpcionCatalogoPayload nueva = manager.registrarOpcionCatalogo(new OpcionCatalogoPayload(
+                null, "CENTRO_COSTO", "CC-999 · UCI Tomografía", "CC-999 · UCI Tomografía", null, "Alta Complejidad", 10
+        ));
+        assertTrue(nueva.id() > 0);
+        assertTrue(manager.consultarCatalogosFormulario().centrosCosto().stream()
+                .anyMatch(c -> "CC-999 · UCI Tomografía".equals(c.codigo())));
+
+        assertTrue(manager.eliminarOpcionCatalogo(nueva.id()));
     }
 }

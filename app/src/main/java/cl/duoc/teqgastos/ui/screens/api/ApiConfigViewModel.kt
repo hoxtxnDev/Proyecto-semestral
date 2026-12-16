@@ -253,6 +253,7 @@ class ApiConfigViewModel(
             _uiState.update { it.copy(isSyncing = true, syncMessage = null) }
             val subidas = repository.sincronizarPendientesConServidor()
             val bajadas = repository.descargarRendicionesDesdeServidor()
+            repository.sincronizarCatalogosFormulario()
             repository.sincronizarIndicadoresEconomicos(forzar = false)
 
             val mensaje = when {

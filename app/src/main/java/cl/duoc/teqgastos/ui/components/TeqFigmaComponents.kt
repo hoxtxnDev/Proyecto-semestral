@@ -26,7 +26,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ArrowDropUp
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PhoneAndroid
@@ -36,10 +39,16 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -238,7 +247,7 @@ fun TeqAppHeader(
                         }
                     }
 
-                    // Botón de Avatar + Cerrar sesión para cambiar de rol durante la defensa
+                    // Botón de Avatar + Cerrar sesión para cambio de usuario o perfil
                     Surface(
                         onClick = onBack,
                         shape = RoundedCornerShape(11.dp),
@@ -511,6 +520,164 @@ fun TeqBottomNav(
                         .clip(CircleShape)
                         .background(TeqNavy.copy(alpha = 0.22f))
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Combo Box desplegable corporativo alimentado dinámicamente desde la API REST (`GET /api/v1/catalogos`
+ * o `GET /api/v1/auth/usuarios`).
+ */
+@Composable
+fun <T> TeqApiComboBox(
+    label: String,
+    options: List<T>,
+    selectedText: String,
+    onOptionSelected: (T) -> Unit,
+    optionTitle: (T) -> String,
+    modifier: Modifier = Modifier,
+    selectedSubtitle: String? = null,
+    optionSubtitle: ((T) -> String?)? = null,
+    isSelected: ((T) -> Boolean)? = null,
+    loadedFromApi: Boolean = true,
+    leadingIcon: ImageVector? = null
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                color = Color(0xFF475765),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Surface(
+                shape = CircleShape,
+                color = if (loadedFromApi) TeqTealSoft else Color(0xFFF0F3F5)
+            ) {
+                Text(
+                    text = if (loadedFromApi) "API · ${options.size}" else "LOCAL · ${options.size}",
+                    color = if (loadedFromApi) TeqTealDark else TeqMutedText,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                onClick = { if (options.isNotEmpty()) expanded = !expanded },
+                shape = RoundedCornerShape(13.dp),
+                color = Color.White,
+                border = BorderStroke(
+                    width = if (expanded) 1.5.dp else 1.dp,
+                    color = if (expanded) TeqTeal else TeqBorder
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 13.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (leadingIcon != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(TeqTealSoft),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = leadingIcon,
+                                contentDescription = null,
+                                tint = TeqTealDark,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = selectedText,
+                            color = TeqNavy,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (!selectedSubtitle.isNullOrBlank()) {
+                            Text(
+                                text = selectedSubtitle,
+                                color = TeqMutedText,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    Icon(
+                        imageVector = if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
+                        contentDescription = "Desplegar opciones",
+                        tint = TeqTealDark,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier
+                    .fillMaxWidth(0.88f)
+                    .background(Color.White)
+            ) {
+                options.forEach { item ->
+                    val active = isSelected?.invoke(item) == true
+                    val sub = optionSubtitle?.invoke(item)
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(
+                                    text = optionTitle(item),
+                                    color = if (active) TeqTealDark else TeqNavy,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold
+                                )
+                                if (!sub.isNullOrBlank()) {
+                                    Text(
+                                        text = sub,
+                                        color = TeqMutedText,
+                                        fontSize = 9.sp
+                                    )
+                                }
+                            }
+                        },
+                        trailingIcon = if (active) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = TeqTealDark,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else null,
+                        onClick = {
+                            expanded = false
+                            onOptionSelected(item)
+                        }
+                    )
+                }
             }
         }
     }

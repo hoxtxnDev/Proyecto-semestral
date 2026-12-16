@@ -6,14 +6,17 @@ import cl.duoc.teqgastos.data.remote.core.safeApiCall
 import cl.duoc.teqgastos.data.remote.dto.ActualizarEstadoRequestDto
 import cl.duoc.teqgastos.data.remote.dto.ActualizarRendicionRequestDto
 import cl.duoc.teqgastos.data.remote.dto.ApiHealthDto
+import cl.duoc.teqgastos.data.remote.dto.CatalogosFormularioDto
 import cl.duoc.teqgastos.data.remote.dto.CrearRendicionRequestDto
 import cl.duoc.teqgastos.data.remote.dto.ErpExportRequestDto
 import cl.duoc.teqgastos.data.remote.dto.ErpExportResponseDto
 import cl.duoc.teqgastos.data.remote.dto.GastoDto
 import cl.duoc.teqgastos.data.remote.dto.LoginRequestDto
 import cl.duoc.teqgastos.data.remote.dto.LoginResponseDto
+import cl.duoc.teqgastos.data.remote.dto.OpcionCatalogoDto
 import cl.duoc.teqgastos.data.remote.dto.RendicionDto
 import cl.duoc.teqgastos.data.remote.dto.TeqRutaTrasladoDto
+import cl.duoc.teqgastos.data.remote.dto.UsuarioDto
 
 /**
  * Fuente de datos remota que envuelve todos los endpoints de [TeqGastosApiService]
@@ -25,6 +28,21 @@ class TeqGastosRemoteDataSource(
     suspend fun checkHealth(): ApiResult<ApiHealthDto> =
         safeApiCall(source = "TeqGastos API", maxRetries = 0) {
             apiService.checkHealth()
+        }
+
+    suspend fun obtenerCatalogos(): ApiResult<CatalogosFormularioDto> =
+        safeApiCall(source = "TeqGastos Catalogos API", maxRetries = 1) {
+            apiService.obtenerCatalogos()
+        }
+
+    suspend fun crearOpcionCatalogo(request: OpcionCatalogoDto): ApiResult<OpcionCatalogoDto> =
+        safeApiCall(source = "TeqGastos Catalogos API", maxRetries = 0) {
+            apiService.crearOpcionCatalogo(request)
+        }
+
+    suspend fun obtenerUsuarios(): ApiResult<List<UsuarioDto>> =
+        safeApiCall(source = "TeqGastos Auth API", maxRetries = 1) {
+            apiService.obtenerUsuarios()
         }
 
     suspend fun login(email: String, password: String): ApiResult<LoginResponseDto> =

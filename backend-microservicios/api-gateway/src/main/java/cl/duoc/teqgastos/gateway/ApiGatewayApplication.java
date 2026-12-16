@@ -57,6 +57,12 @@ public class ApiGatewayApplication {
                 .path("/api/v1/auth", b -> b
                         .GET("/**", req -> reenviar(httpClient, authUrl, req))
                         .POST("/**", req -> reenviar(httpClient, authUrl, req)))
+                .path("/api/v1/catalogos", b -> b
+                        .GET("", req -> reenviar(httpClient, rendicionesUrl, req))
+                        .POST("", req -> reenviar(httpClient, rendicionesUrl, req))
+                        .GET("/**", req -> reenviar(httpClient, rendicionesUrl, req))
+                        .POST("/**", req -> reenviar(httpClient, rendicionesUrl, req))
+                        .DELETE("/**", req -> reenviar(httpClient, rendicionesUrl, req)))
                 .path("/api/v1/rendiciones", b -> b
                         .GET("", req -> reenviar(httpClient, rendicionesUrl, req))
                         .POST("", req -> reenviar(httpClient, rendicionesUrl, req))

@@ -61,4 +61,24 @@ public final class RendicionDtos {
             @JsonProperty("comentario_revision") String comentarioRevision,
             @JsonProperty("codigo_pago_finanzas") String codigoPagoFinanzas
     ) {}
+
+    public record OpcionCatalogoPayload(
+            @JsonProperty("id") Integer id,
+            @JsonProperty("tipo") String tipo,
+            @JsonProperty("codigo") String codigo,
+            @JsonProperty("etiqueta") String etiqueta,
+            @JsonProperty("tope_maximo_clp") Double topeMaximoClp,
+            @JsonProperty("subtitulo") String subtitulo,
+            @JsonProperty("orden") Integer orden
+    ) {}
+
+    public record CatalogosFormularioPayload(
+            @JsonProperty("centros_costo") List<OpcionCatalogoPayload> centrosCosto,
+            @JsonProperty("medios_pago") List<OpcionCatalogoPayload> mediosPago,
+            @JsonProperty("categorias_gasto") List<OpcionCatalogoPayload> categoriasGasto,
+            @JsonProperty("monedas") List<OpcionCatalogoPayload> monedas,
+            @JsonProperty("motivos_revision") List<OpcionCatalogoPayload> motivosRevision,
+            @JsonProperty("fuente") String fuente,
+            @JsonProperty("timestamp") long timestamp
+    ) {}
 }
