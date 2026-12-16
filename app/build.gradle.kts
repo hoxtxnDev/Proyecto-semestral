@@ -53,23 +53,36 @@ android {
         buildConfigField("Boolean", "DEFAULT_USE_MOCK_BACKEND", "$defaultUseMockBackend")
     }
 
-    // Configuración de firma digital de producción con llave .jks
+    // Configuración de firma digital de producción leyendo keystore.properties local o variables de entorno
+    val ksFile = file(keystoreProps.getProperty("storeFile", "keystore/teqgastos-release.jks"))
+    val ksStorePassword = keystoreProps.getProperty("storePassword") ?: System.getenv("TEQGASTOS_KEYSTORE_PASSWORD")
+    val ksKeyAlias = keystoreProps.getProperty("keyAlias") ?: System.getenv("TEQGASTOS_KEY_ALIAS")
+    val ksKeyPassword = keystoreProps.getProperty("keyPassword") ?: System.getenv("TEQGASTOS_KEY_PASSWORD")
+    val hasReleaseSigning = ksFile.exists() &&
+        !ksStorePassword.isNullOrBlank() &&
+        !ksKeyAlias.isNullOrBlank() &&
+        !ksKeyPassword.isNullOrBlank()
+
     signingConfigs {
-        create("release") {
-            storeFile = file(keystoreProps.getProperty("storeFile", "keystore/teqgastos-release.jks"))
-            storePassword = keystoreProps.getProperty("storePassword", "TeqMed2026!")
-            keyAlias = keystoreProps.getProperty("keyAlias", "teqgastos_key")
-            keyPassword = keystoreProps.getProperty("keyPassword", "TeqMed2026!")
-            enableV1Signing = true
-            enableV2Signing = true
-            enableV3Signing = true
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = ksFile
+                storePassword = ksStorePassword
+                keyAlias = ksKeyAlias
+                keyPassword = ksKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

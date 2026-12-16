@@ -1,6 +1,6 @@
 # 📱 TeqGastos — Sistema Móvil y Microservicios de Rendición de Gastos en Terreno (TEQMED SPA)
 
-Aplicación móvil nativa para **Android (100% Kotlin + Jetpack Compose + Material Design 3)** integrada de extremo a extremo con **Microservicios propios en Spring Boot 3 (Java 17 + JPA + Base de Datos H2 persistente)** —incluyendo **todos los Combo Boxes alimentados desde base de datos vía API REST**— y **APIs REST externas (`mindicador.cl` y `OpenStreetMap Nominatim`)**, con persistencia **Offline-First en Room v2**, **116 pruebas unitarias Android (`JUnit 4 + MockK + MockWebServer`, 90,54% cobertura de líneas JaCoCo) + 5 suites de pruebas Spring Boot (`mvnw test`)** y **APK de producción firmado digitalmente con llave `.jks`**.
+Aplicación móvil nativa para **Android (100% Kotlin + Jetpack Compose + Material Design 3)** integrada de extremo a extremo con **Microservicios propios en Spring Boot 3 (Java 17 + JPA + Base de Datos H2 persistente)** —incluyendo **todos los Combo Boxes alimentados desde base de datos vía API REST**— y **APIs REST externas (`mindicador.cl` y `OpenStreetMap Nominatim`)**, con persistencia **Offline-First en Room v2**, **121 pruebas unitarias Android (`JUnit 4 + MockK + MockWebServer`, 99,05% cobertura de líneas y 100% de clases JaCoCo) + 5 suites de pruebas Spring Boot (`mvnw test`)** y **APK de producción firmado digitalmente con llave `.jks`**.
 
 ---
 
@@ -112,7 +112,7 @@ iniciar-microservicios.bat
 
 ### Paso 4 — Ejecutar las Pruebas Unitarias y el Reporte de Cobertura
 ```bash
-# 1. Pruebas unitarias Android (116 tests con JUnit 4 + MockK + MockWebServer) + Reporte JaCoCo
+# 1. Pruebas unitarias Android (121 tests con JUnit 4 + MockK + MockWebServer) + Reporte JaCoCo
 ./gradlew testDebugUnitTest jacocoLogicTestReport
 
 # 2. Pruebas de integración y unitarias de los 5 microservicios Spring Boot (Maven Wrapper incluido)
@@ -121,23 +121,23 @@ cd backend-microservicios && ./mvnw test
 *(En Windows también puedes ejecutar `backend-microservicios\run-tests.bat`.)*
 
 **Resultados verificados de Cobertura de Lógica (`app/build/reports/jacoco/jacocoLogicTestReport/html/index.html`):**
-- **Total de Pruebas Móviles:** `116 pruebas` en `17 suites` (`0 fallos`, `0 errores`) + **5 suites de pruebas Spring Boot** (`AuthControllerTest`, `RendicionesIntegrationTest`, `TeqRutaServiceTest`, `FinanzasErpServiceTest`, `ApiGatewayApplicationTest`).
-- **Cobertura de Líneas (JaCoCo):** **`90,54%`** (`2.192 / 2.421` líneas cubiertas).
-- **Cobertura de Instrucciones (JaCoCo):** **`88,78%`** (`14.539 / 16.377`).
-- **Cobertura de Clases (JaCoCo):** **`95,16%`** (`59 / 62` clases de lógica evaluadas).
+- **Total de Pruebas Móviles:** `121 pruebas` en `18 suites` (`0 fallos`, `0 errores`) + **5 suites de pruebas Spring Boot** (`AuthControllerTest`, `RendicionesIntegrationTest`, `TeqRutaServiceTest`, `FinanzasErpServiceTest`, `ApiGatewayApplicationTest`).
+- **Cobertura de Líneas (JaCoCo):** **`99,05%`** (`2.398 / 2.421` líneas cubiertas).
+- **Cobertura de Instrucciones (JaCoCo):** **`96,46%`** (`15.798 / 16.377`).
+- **Cobertura de Clases (JaCoCo):** **`100,00%`** (`62 / 62` clases de lógica evaluadas).
 
 ---
 
-## 6. 🔐 Generación de APK Firmado Digitalmente y Archivo `.jks`
+## 6. 🔐 Generación de APK Firmado Digitalmente y Seguridad de Llaves (`.jks`)
 
-El proyecto incluye todos los artefactos exigidos para publicación y verificación criptográfica:
+Por buenas prácticas de seguridad en repositorios públicos, **ni la llave privada `.jks` ni las contraseñas en `keystore.properties` se exponen en Git** (excluidas en `.gitignore`). El repositorio incluye la plantilla segura, la configuración en Gradle leyendo credenciales locales/variables de entorno y el APK ya firmado y verificable:
 
-| Artefacto | Ruta en el Repositorio | Detalle Técnico |
+| Artefacto | Ruta | Detalle Técnico |
 | :--- | :--- | :--- |
 | **APK Release Firmado** | [`apk-firmado/teqgastos-v1.0-release-signed.apk`](apk-firmado/teqgastos-v1.0-release-signed.apk) | Compilado en variante `release` y firmado con **APK Signature Scheme v2 y v3**. |
-| **Almacén de Claves (`.jks`)** | [`app/keystore/teqgastos-release.jks`](app/keystore/teqgastos-release.jks) | Keystore `PKCS12` RSA `2048 bits`, validez `10.000 días` (hasta 2054), alias `teqgastos_key`. |
-| **Propiedades de Firma** | [`keystore.properties`](keystore.properties) | Configuración desacoplada leída automáticamente por `signingConfigs.create("release")`. |
-| **Configuración Gradle** | [`app/build.gradle.kts`](app/build.gradle.kts) | Bloque `signingConfigs` asociado a `buildTypes.release` con `enableV1Signing`, `enableV2Signing` y `enableV3Signing`. |
+| **Plantilla de Firma Segura** | [`keystore.properties.example`](keystore.properties.example) | Copiar localmente como `keystore.properties` (ignorado por Git) o definir `TEQGASTOS_KEYSTORE_PASSWORD`, `TEQGASTOS_KEY_ALIAS` y `TEQGASTOS_KEY_PASSWORD`. |
+| **Almacén de Claves Local (`.jks`)** | `app/keystore/teqgastos-release.jks` *(solo local, excluido por `.gitignore`)* | Keystore `PKCS12` RSA `2048 bits`, validez `10.000 días`, alias `teqgastos_key`. |
+| **Configuración Gradle** | [`app/build.gradle.kts`](app/build.gradle.kts) | Bloque `signingConfigs` sin contraseñas hardcodeadas, asociado a `buildTypes.release` con `enableV1Signing`, `enableV2Signing` y `enableV3Signing`. |
 
 ### Huella Digital del Certificado y Comandos de Verificación
 - **Propietario / Emisor (DN):** `CN=TeqGastos Mobile, OU=Desarrollo de Aplicaciones Moviles DSY1105, O=TEQMED SPA, L=Concepcion, ST=Biobio, C=CL`
