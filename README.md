@@ -94,9 +94,11 @@ iniciar-microservicios.bat
 
 - Verifica el Gateway en navegador o consola: `http://localhost:8080/api/v1/health` y `http://localhost:8080/api/v1/catalogos`
 - Inspector de peticiones HTTP en vivo (`ngrok`): `http://127.0.0.1:4040/inspect/http`
-- Consolas de Base de Datos H2 activas:
-  - Rendiciones y Catálogos (`:8082`): `http://localhost:8082/h2-console` (`JDBC URL`: `jdbc:h2:file:./data/teqgastos_rendiciones_db`, usuario `sa`, sin clave).
-  - Auth (`:8081`): `http://localhost:8081/h2-console` (`JDBC URL`: `jdbc:h2:file:./data/teqgastos_auth_db`, usuario `sa`, sin clave).
+- **Consolas Web H2 (`h2-console`) activas** *(Driver `org.h2.Driver`, usuario `sa`, contraseña vacía)*:
+  - **Auth (`:8081`):** `http://localhost:8081/h2-console` → `jdbc:h2:file:./data/teqgastos_auth_db` (`USUARIOS`)
+  - **Rendiciones y Catálogos (`:8082`):** `http://localhost:8082/h2-console` → `jdbc:h2:file:./data/teqgastos_rendiciones_db` (`CATALOGO_OPCIONES`, `RENDICIONES`, `GASTOS`)
+  - **TeqRuta (`:8083`):** `http://localhost:8083/h2-console` → `jdbc:h2:file:./data/teqgastos_teqruta_db` (`TRASLADOS_BIOBIO`)
+  - **Finanzas ERP (`:8084`):** `http://localhost:8084/h2-console` → `jdbc:h2:file:./data/teqgastos_finanzas_erp_db` (`LOTES_CONTABLES_ERP`)
 
 ### Paso 3 — Configurar tu Propia URL de `ngrok` y Ejecutar la App Móvil
 1. Abre la carpeta raíz `Proyecto-semestral` en **Android Studio** (`gradle/gradle-daemon-jvm.properties` configura automáticamente **JDK 17**).
@@ -125,6 +127,16 @@ cd backend-microservicios && ./mvnw test
 - **Cobertura de Líneas (JaCoCo):** **`99,05%`** (`2.398 / 2.421` líneas cubiertas).
 - **Cobertura de Instrucciones (JaCoCo):** **`96,46%`** (`15.798 / 16.377`).
 - **Cobertura de Clases (JaCoCo):** **`100,00%`** (`62 / 62` clases de lógica evaluadas).
+
+### Paso 5 — Verificar Persistencia en Vivo con H2 Console (`h2-console`)
+Con los microservicios levantados, abre cualquiera de las 4 consolas web H2 en tu navegador usando **`User Name: sa`** y **`Password:` vacía**:
+
+| Microservicio | URL Consola H2 | JDBC URL | Consultas SQL de Verificación |
+| :--- | :--- | :--- | :--- |
+| **Auth (`:8081`)** | `http://localhost:8081/h2-console` | `jdbc:h2:file:./data/teqgastos_auth_db` | `SELECT * FROM USUARIOS;` |
+| **Rendiciones + Catálogos (`:8082`)** | `http://localhost:8082/h2-console` | `jdbc:h2:file:./data/teqgastos_rendiciones_db` | `SELECT * FROM CATALOGO_OPCIONES;`<br>`SELECT * FROM RENDICIONES;`<br>`SELECT * FROM GASTOS;` |
+| **TeqRuta (`:8083`)** | `http://localhost:8083/h2-console` | `jdbc:h2:file:./data/teqgastos_teqruta_db` | `SELECT * FROM TRASLADOS_BIOBIO;` |
+| **Finanzas ERP (`:8084`)** | `http://localhost:8084/h2-console` | `jdbc:h2:file:./data/teqgastos_finanzas_erp_db` | `SELECT * FROM LOTES_CONTABLES_ERP;` |
 
 ---
 

@@ -60,5 +60,10 @@ echo       Cuando cargue, copia la URL exacta de Forwarding ^(fijate si termina 
 echo       y pegala en TeqGastos con /api/v1/ al final, por ejemplo:
 echo       https://TU-DOMINIO.ngrok-free.dev/api/v1/
 echo       Si quieres ver mas detalles sobre el backend: http://127.0.0.1:4040/inspect/http
+echo       Consolas H2 ^(usuario sa, sin clave^):
+echo         Auth        : http://localhost:8081/h2-console  ^(jdbc:h2:file:./data/teqgastos_auth_db^)
+echo         Rendiciones : http://localhost:8082/h2-console  ^(jdbc:h2:file:./data/teqgastos_rendiciones_db^)
+echo         TeqRuta     : http://localhost:8083/h2-console  ^(jdbc:h2:file:./data/teqgastos_teqruta_db^)
+echo         Finanzas ERP: http://localhost:8084/h2-console  ^(jdbc:h2:file:./data/teqgastos_finanzas_erp_db^)
 echo ========================================================================
 ngrok http 8080
