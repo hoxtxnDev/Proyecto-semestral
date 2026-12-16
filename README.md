@@ -14,12 +14,11 @@ Aplicación móvil nativa para **Android (100% Kotlin + Jetpack Compose + Materi
 
 ---
 
-## 2. 👥 Integrantes del Equipo y Organización Colaborativa
+## 2. 👤 Propietario y Autor del Proyecto
 
-| Integrante | Rol Técnico y Módulos Desarrollados | Herramientas Colaborativas |
+| Propietario / Autor | Rol Técnico y Alcance Completo | Repositorio y Gestión |
 | :--- | :--- | :--- |
-| **Horacio Navarrete** | Arquitectura MVVM + `StateFlow`, Persistencia Room v2, Microservicios Spring Boot (`api-gateway`, `auth-service`, `rendiciones-service`, `teqruta-service`), Recursos Nativos (Cámara/GPS) y Firma Digital `.jks` / APK Release | GitHub (`hoxtxnDev/Proyecto-semestral`) + Tablero Kanban Trello |
-| **Maximiliano Ojeda** | Diseño UI Jetpack Compose (Material Design 3), Validaciones puras de Dominio (`GastoValidator`, `AuthValidator`), Flujo Jefatura, Microservicio `finanzas-erp-service`, Consumo APIs Externas y Pruebas Unitarias (`JUnit + MockK`) | GitHub (`hoxtxnDev/Proyecto-semestral`) + Tablero Kanban Trello |
+| **Horacio Navarrete** (`hoxtxnDev`) | Desarrollo Full-Stack End-to-End: App Android Kotlin + Jetpack Compose (Material 3 / Cupertino), Arquitectura MVVM + `StateFlow`, Persistencia Room v2 Offline-First, Validaciones puras de Dominio, 5 Microservicios Spring Boot 3 + H2 (`api-gateway`, `auth-service`, `rendiciones-service`, `teqruta-service`, `finanzas-erp-service`), Integración APIs Externas (`mindicador.cl` y Nominatim), Recursos Nativos (Cámara/GPS), Pruebas Unitarias (`123` Android + `5` suites Spring Boot, JaCoCo `100%` líneas/métodos/clases) y Firma Digital `.jks` / APK Release | GitHub ([`hoxtxnDev/Proyecto-semestral`](https://github.com/hoxtxnDev/Proyecto-semestral)) |
 
 ---
 

@@ -1,5 +1,7 @@
 # 🎯 7. Guía de Presentación y Evidencias Técnicas — TeqGastos (TEQMED SPA)
 
+**Autor / Propietario:** Horacio Navarrete (`hoxtxnDev`)  
+
 Documento índice de verificación rápida con **enlaces directos al código, comandos exactos y evidencias comprobables** de cada requisito técnico del proyecto **TeqGastos** (Android Kotlin/Compose + 5 Microservicios Spring Boot 3 + BD H2 + APIs externas + APK firmado).
 
 > **Documentación relacionada del repositorio:**

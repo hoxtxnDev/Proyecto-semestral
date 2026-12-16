@@ -1,7 +1,7 @@
 # 📋 2. Especificación de Requerimientos Funcionales (RF) y No Funcionales (RNF)
 
 **Proyecto:** TeqGastos — TEQMED SPA  
-**Integrantes:** Horacio Navarrete y Maximiliano Ojeda  
+**Autor / Propietario:** Horacio Navarrete (`hoxtxnDev`)  
 
 ---
 

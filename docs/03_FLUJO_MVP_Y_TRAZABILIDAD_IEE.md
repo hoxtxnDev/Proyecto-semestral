@@ -1,7 +1,7 @@
 # 🔄 3. Flujo Completo del MVP y Matriz de Indicadores de Evaluación (IEE)
 
 **Proyecto:** TeqGastos — TEQMED SPA  
-**Integrantes:** Horacio Navarrete y Maximiliano Ojeda  
+**Autor / Propietario:** Horacio Navarrete (`hoxtxnDev`)  
 
 ---
 

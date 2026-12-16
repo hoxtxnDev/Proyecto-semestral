@@ -1,7 +1,7 @@
 # 📱🍏 4. Adaptabilidad Android / iOS, Paleta de Diseño y Guía de Testing en Android Studio
 
 **Proyecto:** TeqGastos — TEQMED SPA  
-**Integrantes:** Horacio Navarrete y Maximiliano Ojeda  
+**Autor / Propietario:** Horacio Navarrete (`hoxtxnDev`)  
 
 ---
 

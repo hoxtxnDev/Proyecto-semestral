@@ -1,6 +1,7 @@
 # 🚀 6. Instructivo Completo: Microservicios Spring Boot, `ngrok` y Configuración de URLs
 
 **Proyecto:** TeqGastos — TEQMED SPA  
+**Autor / Propietario:** Horacio Navarrete (`hoxtxnDev`)  
 **Arquitectura:** App Android (Kotlin + Jetpack Compose + Retrofit) ↔ Túnel HTTPS `ngrok` ↔ API Gateway Spring Boot (`:8080`) ↔ 4 Microservicios Spring Boot + BD H2 (`:8081`–`:8084`).
 
 ---

@@ -1,7 +1,7 @@
 # 🏛️ 1. Patrón de Diseño, Arquitectura y Justificación Técnica del MVP
 
 **Proyecto:** TeqGastos — Sistema Móvil de Rendición de Gastos en Terreno (TEQMED SPA)  
-**Integrantes:** Horacio Navarrete y Maximiliano Ojeda  
+**Autor / Propietario:** Horacio Navarrete (`hoxtxnDev`)  
 
 ---
 

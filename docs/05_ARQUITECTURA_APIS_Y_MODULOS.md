@@ -1,7 +1,7 @@
 # 🌐 5. Arquitectura de APIs REST, 5 Módulos de Implementación y Conexión con ngrok
 
 **Proyecto:** TeqGastos — Sistema Móvil de Rendición de Gastos en Terreno (TEQMED SPA)  
-**Integrantes:** Horacio Navarrete y Maximiliano Ojeda  
+**Autor / Propietario:** Horacio Navarrete (`hoxtxnDev`)  
 **Stack de Red:** Retrofit 2.11 · OkHttp 4.12 · Kotlinx Serialization 1.7.3 · Room v2 · MockWebServer
 
 ---
