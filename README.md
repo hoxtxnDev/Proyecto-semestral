@@ -80,23 +80,35 @@ cd Proyecto-semestral
 ```
 
 ### Paso 2 — Iniciar los Microservicios Spring Boot (Local o con `ngrok`)
-En Windows, ejecuta con doble clic o desde terminal:
+En Windows, ejecuta con doble clic o desde terminal dentro de `backend-microservicios`:
 ```bat
+# Opción A: Levantar los 5 microservicios + túnel HTTPS ngrok automáticamente (recomendado)
+cd backend-microservicios
+iniciar-con-ngrok.bat
+
+# Opción B: Levantar solo los 5 microservicios locales (para usar 10.0.2.2:8080 sin ngrok)
 cd backend-microservicios
 iniciar-microservicios.bat
 ```
-*(En Linux/macOS: `cd backend-microservicios && chmod +x iniciar-microservicios.sh && ./iniciar-microservicios.sh`).*
+*(En Linux/macOS: `cd backend-microservicios && chmod +x iniciar-microservicios.sh && ./iniciar-microservicios.sh`. Para detener todo en Windows: `detener-microservicios.bat`.)*
 
-- Verifica el Gateway en navegador o consola: `http://localhost:8080/api/v1/health`
+- Verifica el Gateway en navegador o consola: `http://localhost:8080/api/v1/health` y `http://localhost:8080/api/v1/catalogos`
+- Inspector de peticiones HTTP en vivo (`ngrok`): `http://127.0.0.1:4040/inspect/http`
 - Consolas de Base de Datos H2 activas:
-  - Rendiciones (`:8082`): `http://localhost:8082/h2-console` (`JDBC URL`: `jdbc:h2:file:./data/teqgastos_rendiciones_db`, usuario `sa`, sin clave).
+  - Rendiciones y Catálogos (`:8082`): `http://localhost:8082/h2-console` (`JDBC URL`: `jdbc:h2:file:./data/teqgastos_rendiciones_db`, usuario `sa`, sin clave).
   - Auth (`:8081`): `http://localhost:8081/h2-console` (`JDBC URL`: `jdbc:h2:file:./data/teqgastos_auth_db`, usuario `sa`, sin clave).
 
-### Paso 3 — Ejecutar la App Móvil en Android Studio y Conectar en 1 Clic
-1. Abre la carpeta raíz `Proyecto-semestral` en **Android Studio** (el archivo `gradle/gradle-daemon-jvm.properties` configura automáticamente **JDK 17** para Gradle 8.12 / AGP 8.7.2).
-2. Ejecuta la app (`Run 'app'`) en un emulador Android **API 26+**.
-3. En la pantalla de **Login** (o en la pestaña **Ajustes**), despliega la tarjeta **"API REST"** y presiona el botón **"Spring Boot (10.0.2.2:8080)"** (si usas dispositivo físico por USB/Wi-Fi, expón el puerto `8080` con `ngrok http 8080` y pega la URL HTTPS del túnel).
-4. Verás la confirmación `Conexión OK (Backend REST · UP)`: a partir de ese momento todo el CRUD se persiste en vivo tanto en **Room** como en **Spring Boot + H2**.
+### Paso 3 — Configurar tu Propia URL de `ngrok` y Ejecutar la App Móvil
+1. Abre la carpeta raíz `Proyecto-semestral` en **Android Studio** (`gradle/gradle-daemon-jvm.properties` configura automáticamente **JDK 17**).
+2. **Dónde poner tu propia URL de `ngrok` (2 opciones):**
+   - **Opción 1 — Fija al compilar (`local.properties` en la raíz del proyecto):**
+     ```properties
+     TEQGASTOS_API_BASE_URL=https://<TU-URL-DE-NGROK>/api/v1/
+     ```
+     *(Leída automáticamente por [`app/build.gradle.kts`](app/build.gradle.kts) hacia `BuildConfig.TEQGASTOS_API_BASE_URL`.)*
+   - **Opción 2 — En vivo dentro de la app (sin recompilar):** en **Login** (tarjeta *"API REST"*) o en **Ajustes**, pega tu URL exacta de `Forwarding` de `ngrok` terminada en `/api/v1/` (fijándote si termina en `.ngrok-free.dev` o `.ngrok-free.app`) y presiona **"Conectar ngrok"** *(o **"Spring Boot (10.0.2.2:8080)"** si pruebas local sin `ngrok`)*.
+   - **En `backend-microservicios/` no debes cambiar ninguna URL.** Ver instructivo completo en [`docs/06_INSTRUCTIVO_NGROK_MICROSERVICIOS.md`](docs/06_INSTRUCTIVO_NGROK_MICROSERVICIOS.md).
+3. Ejecuta la app (`Run 'app'`) en un emulador o dispositivo Android **API 26+**: al conectar, todos los **Combo Boxes** y el CRUD operan en vivo contra Spring Boot + H2.
 
 ### Paso 4 — Ejecutar las Pruebas Unitarias y el Reporte de Cobertura
 ```bash

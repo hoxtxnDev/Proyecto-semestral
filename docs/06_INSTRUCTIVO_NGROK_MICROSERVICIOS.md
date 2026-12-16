@@ -1,272 +1,169 @@
-# 🚀 6. Instructivo Paso a Paso: Probar Microservicios con `ngrok` en TeqGastos
+# 🚀 6. Instructivo Completo: Microservicios Spring Boot, `ngrok` y Configuración de URLs
 
 **Proyecto:** TeqGastos — TEQMED SPA  
-**Objetivo:** Conectar de extremo a extremo la aplicación Android (`AuthViewModel`, `TecnicoViewModel`, `JefaturaViewModel`, `FinanzasViewModel` y `ApiConfigViewModel`) con tus microservicios backend locales expuestos por HTTPS mediante **ngrok**, sin recompilar y con inspección de tráfico en vivo.
+**Arquitectura:** App Android (Kotlin + Jetpack Compose + Retrofit) ↔ Túnel HTTPS `ngrok` ↔ API Gateway Spring Boot (`:8080`) ↔ 4 Microservicios Spring Boot + BD H2 (`:8081`–`:8084`).
 
 ---
 
-## 1. Requisitos Previos
+## 1. Cómo Viaja una Petición (Flujo Real del Proyecto)
 
-1. **Instalar ngrok:**
-   - **macOS (Homebrew):**
-     ```bash
-     brew install ngrok/ngrok/ngrok
-     ```
-   - **Windows (winget / Chocolatey):**
-     ```powershell
-     winget install ngrok.ngrok
-     ```
-2. **Vincular tu token gratuito de ngrok** (crea una cuenta en [ngrok.com](https://ngrok.com) y copia tu `Authtoken`):
-   ```bash
+Solo necesitas exponer **un único puerto (`8080`)** en `ngrok`. Los 4 microservicios de negocio se comunican internamente por `localhost` y **nunca necesitan conocer tu URL de `ngrok`**:
+
+```text
+[App Android TeqGastos (Emulador o Teléfono)]
+        │  HTTPS  https://<TU-URL-NGROK>/api/v1/...
+        │  Headers automáticos: Authorization: Bearer <JWT>, ngrok-skip-browser-warning: true
+        ▼
+[Nube ngrok] ──▶ [Agente ngrok en tu PC]   (Inspector HTTP en vivo: http://127.0.0.1:4040/inspect/http)
+        │  Reenvía hacia http://localhost:8080
+        ▼
+[api-gateway :8080]
+        ├── /api/v1/health          ──▶ Estado del Gateway
+        ├── /api/v1/auth/**         ──▶ http://localhost:8081 (auth-service + H2)
+        ├── /api/v1/catalogos/**    ──▶ http://localhost:8082 (rendiciones-service + H2 CATALOGO_OPCIONES)
+        ├── /api/v1/rendiciones/**  ──▶ http://localhost:8082 (rendiciones-service + H2 CRUD)
+        ├── /api/v1/teqruta/**      ──▶ http://localhost:8083 (teqruta-service + H2)
+        └── /api/v1/finanzas/**     ──▶ http://localhost:8084 (finanzas-erp-service + H2 → PATCH a :8082)
+```
+
+---
+
+## 2. Dónde Configurar o Cambiar tu URL de `ngrok` en el Proyecto
+
+Cada vez que cambie la dirección que te asigna `ngrok` (por ejemplo, si abres una cuenta nueva o reinicias el túnel gratuito y cambia de `.ngrok-free.dev` a `.ngrok-free.app` u otro subdominio), **tienes 2 formas de actualizarla en la app Android** (en `backend-microservicios/` **no se cambia nada**):
+
+### Opción A — En vivo dentro de la App (SIN recompilar — recomendado)
+1. Abre la app **TeqGastos** en el emulador o celular.
+2. En **Login**, toca la tarjeta desplegable **"API REST"** *(o ya autenticado, entra a **Ajustes → Integración APIs REST & ngrok**)*.
+3. Borra la dirección anterior y pega la URL exacta que te mostró `ngrok` en `Forwarding`, **agregando siempre `/api/v1/` al final**:
+   ```text
+   https://<TU-SUBDOMINIO>.ngrok-free.dev/api/v1/
+   ```
+   *(o `.ngrok-free.app/api/v1/` según lo que imprima `ngrok` en tu consola).*
+4. Presiona **"Conectar ngrok"**:
+   - Internamente actualiza `ApiRuntimeConfig` en [`app/src/main/java/cl/duoc/teqgastos/data/remote/core/ApiConfig.kt`](../app/src/main/java/cl/duoc/teqgastos/data/remote/core/ApiConfig.kt).
+   - `DynamicBaseUrlInterceptor` redirige inmediatamente todas las llamadas Retrofit de todos los ViewModels hacia la nueva URL.
+   - Si todo está arriba, aparece **`Conexión OK (Túnel ngrok · UP)`** y los **Combo Boxes** cargan las opciones reales desde la API (`API · N`).
+
+### Opción B — Fija por defecto al compilar o generar el APK (`local.properties`)
+Si quieres que la app y el APK compilado arranquen conectados a **tu propia URL de `ngrok`** desde el primer segundo sin escribirla manualmente:
+
+1. Abre (o crea) el archivo **`local.properties`** en la raíz del proyecto (`Proyecto-semestral/local.properties`, ignorado por Git):
+   ```properties
+   sdk.dir=C\:\\Users\\TU_USUARIO\\AppData\\Local\\Android\\Sdk
+   TEQGASTOS_API_BASE_URL=https://<TU-SUBDOMINIO>.ngrok-free.dev/api/v1/
+   ```
+2. Al compilar (`Run` o `./gradlew assembleRelease`), [`app/build.gradle.kts`](../app/build.gradle.kts) lee `TEQGASTOS_API_BASE_URL`, la inyecta en `BuildConfig.TEQGASTOS_API_BASE_URL` y deja `DEFAULT_USE_MOCK_BACKEND = false` automáticamente.
+
+### Resumen de Ubicaciones Internas de URLs en el Código
+
+| Qué controla | Archivo exacto en el proyecto | Para qué sirve |
+| :--- | :--- | :--- |
+| **URL por defecto de tu PC / APK** | `local.properties` (`TEQGASTOS_API_BASE_URL=...`) | Define la URL de `ngrok` con la que parte la app al compilar. |
+| **Lectura en compilación y fallback** | [`app/build.gradle.kts`](../app/build.gradle.kts) (líneas 28–53) | Inyecta `BuildConfig.TEQGASTOS_API_BASE_URL` y `DEFAULT_USE_MOCK_BACKEND`. |
+| **Cambio de URL en caliente y URL directa Emulador** | [`app/src/main/java/cl/duoc/teqgastos/data/remote/core/ApiConfig.kt`](../app/src/main/java/cl/duoc/teqgastos/data/remote/core/ApiConfig.kt) | `ApiRuntimeConfig` (URL activa en vivo) y `SPRING_BOOT_EMULATOR_URL = "http://10.0.2.2:8080/api/v1/"`. |
+| **Backend Spring Boot** | *(No requiere cambios)* | Los 5 servicios siempre operan en `localhost:8080–8084`. |
+
+---
+
+## 3. Arranque Paso a Paso (Microservicios + `ngrok`)
+
+### Requisitos Previos (una sola vez en el equipo)
+1. **Instalar `ngrok`:**
+   ```powershell
+   winget install ngrok.ngrok
+   ```
+   *(macOS: `brew install ngrok/ngrok/ngrok`).*
+2. **Configurar tu Authtoken gratuito** desde [dashboard.ngrok.com/get-started/your-authtoken](https://dashboard.ngrok.com/get-started/your-authtoken):
+   ```powershell
    ngrok config add-authtoken TU_AUTHTOKEN_AQUI
    ```
-3. **Android Studio + Emulador o Teléfono físico** con acceso a internet.
+3. **JDK 17:** Gradle y los scripts `.bat` detectan automáticamente el JDK 17 en `%USERPROFILE%\.gradle\jdks\` o el JBR de Android Studio. No necesitas instalar Maven global porque `backend-microservicios/` incluye **Maven Wrapper (`mvnw.cmd` / `mvnw`)**.
+
+### Levantar Todo en 1 Clic (Windows)
+1. Entra a `backend-microservicios\` y ejecuta con doble clic:
+   ```bat
+   iniciar-con-ngrok.bat
+   ```
+   - Verifica si hay conflictos en los puertos `8080–8084`.
+   - Levanta las **5 ventanas de Spring Boot** (`auth-service :8081`, `rendiciones-service :8082`, `teqruta-service :8083`, `finanzas-erp-service :8084`, `api-gateway :8080`). **No cierres esas 5 ventanas.**
+   - Espera automáticamente a que `http://localhost:8080/api/v1/health` y `http://localhost:8080/api/v1/catalogos` respondan `UP`.
+   - Abre `ngrok http 8080` y muestra tu línea `Forwarding`:
+     ```text
+     Forwarding   https://tu-dominio.ngrok-free.dev -> http://localhost:8080
+     ```
+2. **Pega esa URL + `/api/v1/`** en la app Android y presiona **"Conectar ngrok"**.
+   - *(Si solo pruebas en el emulador del mismo PC sin internet/ngrok, puedes presionar el botón **"Conectar Microservicios Spring Boot (10.0.2.2:8080)"**).*
+3. **Al terminar**, cierra todo limpiamente con doble clic en:
+   ```bat
+   detener-microservicios.bat
+   ```
 
 ---
 
-## 2. Levantar tus Microservicios y Exponerlos por `ngrok`
+## 4. Inspección de Tráfico HTTP y Bases de Datos H2 en Vivo
 
-### Escenario A — API Gateway o Backend Unificado (Recomendado)
-Si todos tus microservicios (Auth, Rendiciones, TeqRuta, Finanzas ERP) se exponen detrás de un **API Gateway** (Spring Cloud Gateway, Nginx, Express Gateway, Ktor) en un único puerto local (ej. `8080`):
-
-```bash
-# 1. Inicia tu API Gateway / Microservicios locales (ej. puerto 8080)
-# 2. Abre el túnel HTTPS público con ngrok:
-ngrok http 8080
-```
-
-Verás una salida similar a:
+### Inspector Web de `ngrok` (Automático en cualquier PC)
+Abre en tu navegador:
 ```text
-Forwarding    https://a1b2-190-20-11-45.ngrok-free.app -> http://localhost:8080
-Web Interface http://127.0.0.1:4040
+http://127.0.0.1:4040/inspect/http
 ```
+> **Nota:** `127.0.0.1` es la dirección local universal (`localhost`) en todos los computadores. No depende de tu Wi-Fi ni cambia de equipo a equipo; se habilita automáticamente cada vez que ejecutas `ngrok`.
 
-Tu URL base para TeqGastos será:
-```text
-https://a1b2-190-20-11-45.ngrok-free.app/api/v1/
-```
-*(Si tus rutas no tienen prefijo `/api/v1/`, usa directamente `https://a1b2-190-20-11-45.ngrok-free.app/`).*
+Desde esa vista puedes auditar en tiempo real:
+- Cada petición HTTP (`GET /api/v1/catalogos`, `GET /api/v1/auth/usuarios`, `POST /api/v1/auth/login`, `GET/POST/PUT/PATCH/DELETE /api/v1/rendiciones`, `GET /api/v1/teqruta/traslados/ultimo`, `POST /api/v1/finanzas/erp/exportar`).
+- Headers automáticos (`Authorization: Bearer ...`, `ngrok-skip-browser-warning: true`, `X-Client-App: TeqGastos-Android`).
+- Cuerpos JSON de entrada/salida, códigos HTTP (`200/201/204`) y latencia.
 
-### Escenario B — Múltiples Microservicios sin Gateway (Enrutamiento Local Rápido)
-Si tienes varios microservicios corriendo en distintos puertos locales (por ejemplo: `auth:8081`, `rendiciones:8082`, `teqruta:8083`, `erp:8084`), la mejor práctica es unificarlos bajo **un solo túnel ngrok** usando un reverse proxy local (Spring Cloud Gateway o Nginx) para que todos compartan la misma URL base y el mismo `Authorization: Bearer <JWT>`:
+### Consolas Web de Base de Datos H2 (Usuario `sa`, contraseña vacía)
 
-| Prefijo de Ruta en TeqGastos | Microservicio Destino (Ejemplo) | Método(s) HTTP |
-| :--- | :--- | :---: |
-| `/health` | Gateway / Health Check | `GET` |
-| `/auth/login` | `auth-service` (`:8081`) | `POST` |
-| `/rendiciones`, `/rendiciones/{id}/gastos`, `/rendiciones/{id}/estado` | `rendiciones-service` (`:8082`) | `GET`, `POST`, `PATCH`, `DELETE` |
-| `/teqruta/traslados/ultimo` | `teqruta-service` (`:8083`) | `GET` |
-| `/finanzas/erp/exportar` | `finanzas-erp-service` (`:8084`) | `POST` |
+| Microservicio | URL Consola H2 | JDBC URL Exacta | Tablas Principales |
+| :--- | :--- | :--- | :--- |
+| **Auth (`:8081`)** | `http://localhost:8081/h2-console` | `jdbc:h2:file:./data/teqgastos_auth_db` | `USUARIOS` |
+| **Rendiciones + Catálogos (`:8082`)** | `http://localhost:8082/h2-console` | `jdbc:h2:file:./data/teqgastos_rendiciones_db` | `CATALOGO_OPCIONES`, `RENDICIONES`, `GASTOS` |
+| **TeqRuta (`:8083`)** | `http://localhost:8083/h2-console` | `jdbc:h2:file:./data/teqgastos_teqruta_db` | `TRASLADOS_BIOBIO` |
+| **Finanzas ERP (`:8084`)** | `http://localhost:8084/h2-console` | `jdbc:h2:file:./data/teqgastos_finanzas_erp_db` | `LOTES_CONTABLES_ERP` |
 
 ---
 
-## 3. Contratos JSON Exactos que Espera `TeqGastos`
+## 5. Verificación Rápida por Consola y Catálogo de Endpoints
 
-Todos los microservicios deben responder `Content-Type: application/json` con los siguientes esquemas (los campos desconocidos son ignorados de forma segura por Kotlinx Serialization):
+### Prueba rápida en PowerShell (pasando por tu túnel `ngrok` activo)
+```powershell
+$base = (Invoke-RestMethod http://127.0.0.1:4040/api/tunnels).tunnels[0].public_url
+$h = @{ "ngrok-skip-browser-warning" = "true" }
 
-### 3.1 `GET /health`
-```json
-{
-  "status": "UP",
-  "service": "TeqGastos Gateway",
-  "version": "1.0.0",
-  "mode": "NGROK",
-  "timestamp": 1732380000000
+foreach ($ruta in @("/api/v1/health", "/api/v1/catalogos", "/api/v1/auth/usuarios", "/api/v1/rendiciones", "/api/v1/teqruta/traslados/ultimo?tecnicoId=1", "/api/v1/finanzas/erp/lotes")) {
+    $res = Invoke-WebRequest -Uri ($base + $ruta) -Headers $h -UseBasicParsing
+    Write-Host "GET $ruta -> HTTP $($res.StatusCode)"
 }
 ```
 
-### 3.2 `POST /auth/login`
-**Request:**
-```json
-{
-  "email": "tecnico@teqmed.cl",
-  "password": "123456"
-}
-```
-**Response (`200 OK`):**
-```json
-{
-  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "token_type": "Bearer",
-  "expires_in": 7200,
-  "usuario": {
-    "id": 1,
-    "nombre": "Carlos Muñoz (Técnico Terreno)",
-    "email": "tecnico@teqmed.cl",
-    "rol": "TECNICO",
-    "centro_costo_autorizado": "CC-MANT-CLINICO-01"
-  }
-}
-```
-*(Si las credenciales son incorrectas, devolver `HTTP 401 Unauthorized`; la app detecta 401 y rechaza el acceso sin hacer fallback silencioso).*
+### Contratos Principales vía API Gateway (`:8080`)
 
-### 3.3 `GET /rendiciones?rol=TECNICO&estado=PENDIENTE_JEFATURA` y `POST /rendiciones`
-**Request (`POST /rendiciones`):**
-```json
-{
-  "tecnico_id": 1,
-  "nombre_tecnico": "Carlos Muñoz",
-  "centro_costo": "CC-104 · Operaciones Concepción",
-  "medio_pago": "FONDO_POR_RENDIR",
-  "fecha_creacion": 1732380000000,
-  "monto_total_clp": 14990.0,
-  "estado": "BORRADOR",
-  "gastos": []
-}
-```
-**Response (`201 Created`):**
-```json
-{
-  "id": 101,
-  "remote_id": "SRV-REND-101",
-  "tecnico_id": 1,
-  "nombre_tecnico": "Carlos Muñoz",
-  "centro_costo": "CC-104 · Operaciones Concepción",
-  "medio_pago": "FONDO_POR_RENDIR",
-  "fecha_creacion": 1732380000000,
-  "monto_total_clp": 14990.0,
-  "estado": "BORRADOR",
-  "comentario_revision": null,
-  "codigo_pago_finanzas": null,
-  "gastos": []
-}
-```
-
-### 3.4 `POST /rendiciones/{id}/gastos`
-```json
-{
-  "id": 0,
-  "rendicion_id": 101,
-  "rut_proveedor": "76.123.456-7",
-  "folio_boleta": "008321",
-  "fecha_gasto_millis": 1732380000000,
-  "categoria": "ALIMENTACION",
-  "moneda": "CLP",
-  "monto_original": 12500.0,
-  "monto_convertido_clp": 12500.0,
-  "foto_uri": "content://cl.duoc.teqgastos.fileprovider/boletas_cache/boleta.jpg",
-  "latitud": -36.8270,
-  "longitud": -73.0503,
-  "direccion_gps": "Av. Bernardo O'Higgins 450, Concepción",
-  "origen_teqruta": false
-}
-```
-
-### 3.5 `PATCH /rendiciones/{id}/estado`
-**Request (Jefatura / Técnico / Finanzas):**
-```json
-{
-  "nuevo_estado": "APROBADA",
-  "comentario_revision": "Aprobado por Jefatura conforme a política TEQMED SPA",
-  "codigo_pago_finanzas": null
-}
-```
-
-### 3.6 `GET /teqruta/traslados/ultimo?tecnicoId=1`
-**Response (`200 OK`):**
-```json
-{
-  "codigo_ruta": "TEQRUTA-BIO-4021",
-  "origen": "Base TEQMED Concepción",
-  "destino": "Hospital Las Higueras, Talcahuano",
-  "distancia_km": 34.8,
-  "peaje_clp": 4800.0,
-  "combustible_clp": 22500.0,
-  "rut_peaje": "76.543.210-K",
-  "rut_combustible": "99.520.000-7",
-  "folio_peaje": "804021",
-  "folio_combustible": "904021",
-  "latitud": -36.8270,
-  "longitud": -73.0503,
-  "direccion_gps": "Autopista Concepción - Talcahuano, Biobío",
-  "timestamp_millis": 1732380000000
-}
-```
-
-### 3.7 `POST /finanzas/erp/exportar`
-**Request:**
-```json
-{
-  "codigo_pago_erp": "PAG-2026-0089",
-  "rendicion_ids": [4, 101],
-  "monto_total_clp": 33490.0
-}
-```
-**Response (`200 OK`):**
-```json
-{
-  "lote_id": "ERP-LOTE-90421",
-  "codigo_pago_erp": "PAG-2026-0089",
-  "cantidad_procesada": 2,
-  "estado_erp": "PROCESADO_OK",
-  "fecha_procesamiento": "2026-11-23T15:30:00"
-}
-```
+| Endpoint | Método | Descripción |
+| :--- | :---: | :--- |
+| `/api/v1/health` | `GET` | Estado de salud del API Gateway (`{"status":"UP"}`). |
+| `/api/v1/catalogos` | `GET` / `POST` | Catálogos de todos los Combo Boxes (`centros_costo`, `medios_pago`, `categorias_gasto` con `tope_maximo_clp`, `monedas`, `motivos_revision`). |
+| `/api/v1/catalogos/{id}` | `DELETE` | Elimina una opción de catálogo de `CATALOGO_OPCIONES`. |
+| `/api/v1/auth/usuarios` | `GET` | Lista usuarios corporativos para el Combo Box de Login. |
+| `/api/v1/auth/login` | `POST` | Autenticación con `email` y `password`; retorna `access_token` JWT (`401` si es inválida). |
+| `/api/v1/rendiciones` | `GET` / `POST` | Lista rendiciones (`?rol=&estado=`) o crea una carpeta nueva (`201 Created`). |
+| `/api/v1/rendiciones/{id}` | `GET` / `PUT` / `DELETE` | Consulta, edita cabecera (`centro_costo`, `medio_pago`) o elimina una rendición. |
+| `/api/v1/rendiciones/{id}/estado` | `PATCH` | Cambia estado (`PENDIENTE_JEFATURA`, `APROBADA`, `OBSERVADA`, `RECHAZADA`, `PAGADA_ERP`). |
+| `/api/v1/rendiciones/{id}/gastos` | `POST` / `DELETE` | Agrega o elimina boletas/gastos recalculando `monto_total_clp`. |
+| `/api/v1/teqruta/traslados/ultimo` | `GET` | Retorna el último traslado GPS (`peaje_clp` + `combustible_clp`). |
+| `/api/v1/finanzas/erp/exportar` | `POST` | Registra lote ERP en `:8084` y actualiza vía `PATCH` interno en `:8082` a `PAGADA_ERP`. |
 
 ---
 
-## 4. Prueba Rápida del Túnel con `curl` (Antes de Abrir la App)
+## 6. Solución de Problemas Comunes (Troubleshooting)
 
-Verifica desde tu terminal que ngrok responde JSON correctamente:
-
-```bash
-# 1. Probar /health omitiendo la página intersticial de ngrok
-curl -i -H "ngrok-skip-browser-warning: true" \
-  https://TU-SUBDOMINIO.ngrok-free.app/api/v1/health
-
-# 2. Probar /auth/login
-curl -i -X POST \
-  -H "Content-Type: application/json" \
-  -H "ngrok-skip-browser-warning: true" \
-  -d '{"email":"tecnico@teqmed.cl","password":"123456"}' \
-  https://TU-SUBDOMINIO.ngrok-free.app/api/v1/auth/login
-```
-
----
-
-## 5. Conectar `TeqGastos` al Túnel `ngrok` (2 Formas)
-
-### Opción 1 — En Vivo Desde la App (Sin Recompilar)
-1. Abre **TeqGastos** en el emulador o dispositivo físico.
-2. En **LoginScreen**, toca la tarjeta desplegable **"API REST: Mock Local Demo"** (o una vez dentro de cualquier rol, ve a la pestaña **Ajustes → Integración APIs REST & ngrok**).
-3. Pega tu URL de ngrok (ej. `https://a1b2-190-20.ngrok-free.app/api/v1/`).
-4. Toca **"Conectar ngrok"** (o **"Aplicar y probar /health"**):
-   - Desactiva automáticamente el modo Mock.
-   - `DynamicBaseUrlInterceptor` redirige todos los ViewModels al túnel ngrok.
-   - `AuthInterceptor` inyecta automáticamente `ngrok-skip-browser-warning: true`, `X-Request-Id` y `Authorization: Bearer <JWT>`.
-   - Muestra el resultado en verde: `Conexión OK (Túnel ngrok · UP · XXms)`.
-5. Inicia sesión y recorre el flujo completo (**Técnico → Jefatura → Finanzas**), usando los botones **Sync API** en cada bandeja para verificar la sincronización en tiempo real.
-
-### Opción 2 — Configurar por Defecto en `local.properties`
-Agrega la siguiente línea en el archivo `local.properties` en la raíz del proyecto (no se sube a Git):
-
-```properties
-TEQGASTOS_API_BASE_URL=https://a1b2-190-20.ngrok-free.app/api/v1/
-```
-
-Luego recompila/ejecuta la app desde Android Studio: la app iniciará automáticamente apuntando al túnel ngrok.
-
----
-
-## 6. Inspeccionar Peticiones HTTP en Tiempo Real (`ngrok Inspector`)
-
-Mientras pruebas la app en el emulador o celular, abre en tu navegador:
-```text
-http://127.0.0.1:4040
-```
-Desde el **ngrok Inspector** podrás auditar en tiempo real:
-- Cada request HTTP (`POST /auth/login`, `POST /rendiciones`, `POST /rendiciones/{id}/gastos`, `PATCH /rendiciones/{id}/estado`, `GET /teqruta/traslados/ultimo`, `POST /finanzas/erp/exportar`).
-- Los headers inyectados automáticamente: `Authorization: Bearer ...`, `ngrok-skip-browser-warning: true`, `X-Client-App: TeqGastos-Android` y `X-Request-Id`.
-- Los cuerpos JSON enviados y recibidos junto al código HTTP y la latencia.
-
----
-
-## 7. Solución de Problemas Comunes (Troubleshooting)
-
-| Síntoma | Causa Probable | Solución |
+| Síntoma | Causa Exacta | Solución |
 | :--- | :--- | :--- |
-| **Error `HTTP 404`** al presionar *"Aplicar y probar /health"* | Tu backend expone `/health` en la raíz y pegaste `/api/v1/` (o viceversa). | Ajusta la URL en Ajustes (`https://xxxx.ngrok-free.app/` vs `https://xxxx.ngrok-free.app/api/v1/`) y vuelve a probar. |
-| **Respuesta HTML en lugar de JSON** | Plan gratuito de ngrok muestra página de advertencia si falta el header. | `AuthInterceptor` ya envía `ngrok-skip-browser-warning: true` automáticamente en todas las llamadas. Verifica si tu backend devolvió HTML de error (ej. Spring Whitelabel 404). |
-| **La app muestra "Respaldo Offline" / `Sync ⏳`** | El túnel ngrok fue cerrado, cambió de subdominio al reiniciarse o no hay internet. | La app NO se cae: guarda todo en Room v2. Reinicia `ngrok`, actualiza la nueva URL en Ajustes y presiona **"Sincronizar"** para subir la cola `PENDIENTE_SYNC`. |
-| **Error `HTTP 401`** en endpoints protegidos | El microservicio exige un JWT válido o el token expiró. | Cierra sesión y vuelve a iniciar sesión con tu túnel ngrok ya conectado para obtener el JWT fresco desde `POST /auth/login`. |
-| **Tests unitarios en terminal fallan con versión de Java** | Gradle 8.12 requiere **JDK 21** (Android Studio JBR). | Ejecuta con JDK 21: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew testDebugUnitTest`. |
+| **`HTTP 404`** en `ngrok` (`ERR_NGROK_3200` o Not Found) | Escribiste `.ngrok-free.app` cuando tu túnel real es `.ngrok-free.dev` (o viceversa), `ngrok` está cerrado, o faltó `/api/v1/` al final. | Copia exactamente la URL de `Forwarding` en `ngrok`, agrega `/api/v1/` y pégala en la app (o en `local.properties`). |
+| **`HTTP 502 Bad Gateway`** en `ngrok` (`ERR_NGROK_8012`) | `ngrok` está vivo, pero el **API Gateway (`:8080`) está apagado**. | Ejecuta `backend-microservicios\iniciar-microservicios.bat` y deja abiertas las 5 ventanas negras de Java. |
+| **`HTTP 503 Service Unavailable`** | El Gateway `:8080` está arriba, pero uno de los 4 microservicios (`:8081–:8084`) no inició. | Revisa cuál de las 4 ventanas Java cerró o revisa qué proceso ocupa ese puerto. |
+| **Puertos `8080` o `8081` ya ocupados** (común en PCs de laboratorio con Oracle XE / Tomcat) | Otro programa del equipo ya está usando `8080` o `8081`. | Ejecuta `Get-NetTCPConnection -LocalPort 8080,8081 -State Listen` para ver el proceso. Si no puedes detenerlo, levanta los 5 JARs en puertos `9080–9084` pasando `--server.port=9081..9084` y en el Gateway `--server.port=9080 --teqgastos.gateway.auth-url=http://localhost:9081 --teqgastos.gateway.rendiciones-url=http://localhost:9082 --teqgastos.gateway.teqruta-url=http://localhost:9083 --teqgastos.gateway.finanzas-url=http://localhost:9084`, y abre `ngrok http 9080`. |
+| **Falla `mvn` al correr pruebas en otro PC** | Maven no está instalado globalmente en `PATH`. | Usa el Maven Wrapper incluido en `backend-microservicios\`: `.\mvnw.cmd test` (o doble clic en `run-tests.bat`). |
+| **Falla `gradlew` por versión de Java** | El equipo tiene Java 25/26 por defecto. | `gradle/gradle-daemon-jvm.properties` fuerza **JDK 17** automáticamente. En pruebas backend, `iniciar-microservicios.bat` y `run-tests.bat` también seleccionan JDK 17 automáticamente. |
