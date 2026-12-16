@@ -2,6 +2,7 @@ package cl.duoc.teqgastos.domain
 
 import android.content.Context
 import androidx.lifecycle.viewModelScope
+import cl.duoc.teqgastos.data.local.dao.TeqGastosDao
 import cl.duoc.teqgastos.data.local.entities.GastoEntity
 import cl.duoc.teqgastos.data.local.entities.IndicadorCacheEntity
 import cl.duoc.teqgastos.data.local.entities.RendicionEntity
@@ -10,6 +11,7 @@ import cl.duoc.teqgastos.data.remote.api.TeqGastosApiService
 import cl.duoc.teqgastos.data.remote.core.ApiConfig
 import cl.duoc.teqgastos.data.remote.core.ApiResult
 import cl.duoc.teqgastos.data.remote.core.ApiRuntimeConfig
+import cl.duoc.teqgastos.data.remote.core.InMemorySessionTokenProvider
 import cl.duoc.teqgastos.data.remote.core.RetrofitClientFactory
 import cl.duoc.teqgastos.data.remote.core.StaticNetworkMonitor
 import cl.duoc.teqgastos.data.remote.core.getOrNull
@@ -23,6 +25,7 @@ import cl.duoc.teqgastos.data.remote.datasource.TeqGastosRemoteDataSource
 import cl.duoc.teqgastos.data.remote.dto.CatalogosFormularioDto
 import cl.duoc.teqgastos.data.remote.dto.CrearRendicionRequestDto
 import cl.duoc.teqgastos.data.remote.dto.GastoDto
+import cl.duoc.teqgastos.data.remote.dto.NominatimAddressDto
 import cl.duoc.teqgastos.data.remote.dto.NominatimReverseDto
 import cl.duoc.teqgastos.data.remote.dto.RendicionDto
 import cl.duoc.teqgastos.data.remote.dto.TeqRutaTrasladoDto
@@ -35,11 +38,17 @@ import cl.duoc.teqgastos.data.repository.TeqGastosRepository
 import cl.duoc.teqgastos.domain.model.ApiSyncSummary
 import cl.duoc.teqgastos.domain.model.CatalogosFormulario
 import cl.duoc.teqgastos.domain.model.OpcionCatalogoUi
+import cl.duoc.teqgastos.domain.model.SyncEstado
 import cl.duoc.teqgastos.domain.validators.GastoValidator
+import cl.duoc.teqgastos.ui.screens.api.ApiConfigUiState
 import cl.duoc.teqgastos.ui.screens.api.ApiConfigViewModel
 import cl.duoc.teqgastos.ui.screens.auth.AuthViewModel
+import cl.duoc.teqgastos.ui.screens.auth.LoginUiState
 import cl.duoc.teqgastos.ui.screens.auth.PerfilDemo
+import cl.duoc.teqgastos.ui.screens.finanzas.FinanzasUiState
 import cl.duoc.teqgastos.ui.screens.finanzas.FinanzasViewModel
+import cl.duoc.teqgastos.ui.screens.jefatura.JefaturaUiState
+import cl.duoc.teqgastos.ui.screens.jefatura.JefaturaViewModel
 import cl.duoc.teqgastos.ui.screens.tecnico.TecnicoUiState
 import cl.duoc.teqgastos.ui.screens.tecnico.TecnicoViewModel
 import cl.duoc.teqgastos.utils.MainDispatcherRule
@@ -57,6 +66,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.SerializationException
 import okhttp3.MediaType.Companion.toMediaType
@@ -633,5 +643,329 @@ class FullLogicCoverageTest {
         apiVm.viewModelScope.cancel()
         finVm.viewModelScope.cancel()
         tecVm.viewModelScope.cancel()
+    }
+
+    @Test
+    fun coberturaTotalCienPorCiento_lineasEInstruccionesDeLogica() = runTest {
+        // 1. ApiConfig, ApiRuntimeConfig, StaticNetworkMonitor, InMemorySessionTokenProvider
+        assertTrue(ApiConfig.MINDICADOR_BASE_URL.isNotBlank())
+        assertTrue(ApiConfig.NOMINATIM_BASE_URL.isNotBlank())
+        assertTrue(ApiRuntimeConfig.configureBackendEndpoint("https://demo.ngrok-free.dev/api/v1/"))
+        assertFalse(ApiRuntimeConfig.configureBackendEndpoint("url_mala"))
+        assertFalse(ApiRuntimeConfig.setBackendBaseUrl("url_mala"))
+        assertEquals("http://localhost/api/", ApiRuntimeConfig.normalizarUrlBase("localhost/api"))
+        assertEquals("http://127.0.0.1:8080/", ApiRuntimeConfig.normalizarUrlBase("127.0.0.1:8080"))
+        assertEquals("http://10.0.2.2:8080/", ApiRuntimeConfig.normalizarUrlBase("10.0.2.2:8080"))
+        assertEquals("https://abc.ngrok-free.dev/", ApiRuntimeConfig.normalizarUrlBase("abc.ngrok-free.dev"))
+        assertNull(ApiRuntimeConfig.normalizarUrlBase("   "))
+
+        val defaultNet = StaticNetworkMonitor()
+        assertTrue(defaultNet.isCurrentlyOnline())
+        val tokenProv = InMemorySessionTokenProvider()
+        tokenProv.saveAccessToken("   ")
+        assertNull(tokenProv.getAccessToken())
+        assertFalse(tokenProv.hasActiveToken.value)
+        tokenProv.saveAccessToken("jwt-ok")
+        assertEquals("jwt-ok", tokenProv.getAccessToken())
+        tokenProv.clearToken()
+        assertFalse(tokenProv.hasActiveToken.value)
+
+        // 2. SafeApiCall: errorBody().string() que lanza IOException (lineas 36-37) + getters HttpError/NetworkError
+        val brokenBody = object : okhttp3.ResponseBody() {
+            override fun contentType() = "text/plain".toMediaType()
+            override fun contentLength() = 1L
+            override fun source(): okio.BufferedSource = throw IOException("stream roto")
+        }
+        val httpBroken = retrofit2.HttpException(retrofit2.Response.error<String>(400, brokenBody))
+        val resBroken = safeApiCall(source = "BrokenAPI", maxRetries = 0) { throw httpBroken }
+        assertTrue(resBroken is ApiResult.Error.HttpError)
+        assertNull((resBroken as ApiResult.Error.HttpError).errorBody)
+        val netErr = ApiResult.Error.NetworkError("err", IOException("io"))
+        assertNotNull(netErr.cause)
+
+        // 3. RendicionMapper defaults & edge cases
+        val rendEnt = RendicionEntity(
+            id = 7,
+            tecnicoId = 1,
+            nombreTecnico = "Carlos Muñoz",
+            centroCosto = "CC-104",
+            medioPago = RendicionEntity.MEDIO_FONDO_POR_RENDIR,
+            fechaCreacion = 1000L,
+            montoTotalClp = 5000.0,
+            estado = RendicionEntity.ESTADO_BORRADOR
+        )
+        assertTrue(RendicionMapper.rendicionEntityToCreateRequest(rendEnt).gastos.isEmpty())
+        val rendDto = RendicionDto(
+            id = 7,
+            remoteId = null,
+            tecnicoId = 1,
+            nombreTecnico = "Carlos Muñoz",
+            centroCosto = "CC-104",
+            medioPago = RendicionEntity.MEDIO_FONDO_POR_RENDIR,
+            fechaCreacion = 1000L,
+            montoTotalClp = 5000.0,
+            estado = RendicionEntity.ESTADO_BORRADOR
+        )
+        val mappedRend = RendicionMapper.rendicionDtoToEntity(rendDto)
+        assertEquals("SRV-REND-7", mappedRend.remoteId)
+        val teqSinDir = RendicionMapper.teqRutaDtoToGastos(
+            TeqRutaTrasladoDto(
+                codigoRuta = "R1",
+                origen = "Concepción",
+                destino = "Chillán",
+                distanciaKm = 100.0,
+                peajeClp = 4000.0,
+                combustibleClp = 20000.0,
+                rutPeaje = "76.111.222-3",
+                rutCombustible = "99.520.000-7",
+                folioPeaje = "10",
+                folioCombustible = "20",
+                latitud = -36.82,
+                longitud = -73.05,
+                direccionGps = null,
+                timestampMillis = 1000L
+            ),
+            rendicionId = 7
+        )
+        assertTrue(teqSinDir.first().direccionGps!!.contains("Concepción"))
+        assertEquals("Spring Boot API", RendicionMapper.catalogosDtoToDomain(CatalogosFormularioDto(fuente = "   ")).fuente)
+
+        // 4. GeocodingMapper todas las ramas de prioridad de localidad y referenciaPrincipal + getters UbicacionResuelta
+        val geo1 = GeocodingMapper.fromDto(
+            NominatimReverseDto(
+                name = "Hospital",
+                displayName = "Hospital, Av. O'Higgins 123, Concepción, Chile",
+                lat = "-36.82",
+                lon = "-73.05",
+                address = NominatimAddressDto(road = "Av. O'Higgins", houseNumber = "123", city = "Concepción")
+            ),
+            -36.82,
+            -73.05
+        )
+        assertEquals(-73.05, geo1.longitud, 0.001)
+        assertTrue(geo1.direccionCompleta.isNotBlank() && geo1.fuente.isNotBlank())
+        assertTrue(
+            GeocodingMapper.fromDto(
+                NominatimReverseDto(name = "Talcahuano", address = NominatimAddressDto(town = "Talcahuano", neighbourhood = "Centro")),
+                -36.82, -73.05
+            ).direccionCorta.contains("Centro")
+        )
+        assertTrue(
+            GeocodingMapper.fromDto(
+                NominatimReverseDto(name = "", address = NominatimAddressDto(municipality = "San Pedro", suburb = "Lomas")),
+                -36.82, -73.05
+            ).direccionCorta.contains("Lomas")
+        )
+        assertTrue(
+            GeocodingMapper.fromDto(
+                NominatimReverseDto(address = NominatimAddressDto(village = "Lirquén")),
+                -36.82, -73.05
+            ).direccionCorta.contains("Lirquén")
+        )
+        assertTrue(
+            GeocodingMapper.fromDto(
+                NominatimReverseDto(address = NominatimAddressDto(suburb = "Hualpén")),
+                -36.82, -73.05
+            ).direccionCorta.contains("Hualpén")
+        )
+        assertTrue(
+            GeocodingMapper.fromDto(
+                NominatimReverseDto(displayName = "Lugar X, Biobío, Chile", lat = "bad", lon = "bad", address = NominatimAddressDto(state = "Biobío")),
+                -36.82, -73.05
+            ).direccionCorta.contains("Biobío")
+        )
+        assertTrue(
+            GeocodingMapper.fromDto(
+                NominatimReverseDto(displayName = "Solo Display, Chile"),
+                -36.82, -73.05
+            ).direccionCorta.contains("Solo Display")
+        )
+
+        // 5. TeqGastosMockInterceptor ramas edge (PUT vacio, POST gastos id no numerico -> linea 444, DELETE no numerico, crear con gasto.id > 0)
+        ApiRuntimeConfig.setUseMockBackend(true)
+        val interceptor = TeqGastosMockInterceptor()
+        val client = RetrofitClientFactory.createOkHttpClient(listOf(interceptor), enableLogging = false)
+        val base = ApiConfig.TEQGASTOS_API_BASE_URL
+        val jsonType = "application/json".toMediaType()
+        val crearConIdGasto = """{"tecnico_id":1,"nombre_tecnico":"Carlos","centro_costo":"CC-104","medio_pago":"FONDO_POR_RENDIR","fecha_creacion":1000,"monto_total_clp":0,"estado":"BORRADOR","gastos":[{"id":77,"rendicion_id":0,"rut_proveedor":"76.123.456-7","folio_boleta":"999","fecha_gasto_millis":1000,"categoria":"ALIMENTACION","moneda":"CLP","monto_original":4000,"monto_convertido_clp":4000}]}""".toRequestBody(jsonType)
+        assertEquals(201, client.newCall(Request.Builder().url("${base}rendiciones").post(crearConIdGasto).build()).execute().code)
+        val putBlanks = """{"centro_costo":"","medio_pago":""}""".toRequestBody(jsonType)
+        assertEquals(200, client.newCall(Request.Builder().url("${base}rendiciones/2").put(putBlanks).build()).execute().code)
+        val gastoSinPathId = """{"id":0,"rendicion_id":2,"rut_proveedor":"76.123.456-7","folio_boleta":"321","fecha_gasto_millis":1000,"categoria":"ALIMENTACION","moneda":"CLP","monto_original":2000,"monto_convertido_clp":2000}""".toRequestBody(jsonType)
+        assertEquals(201, client.newCall(Request.Builder().url("${base}rendiciones/abc/gastos").post(gastoSinPathId).build()).execute().code)
+        assertEquals(204, client.newCall(Request.Builder().url("${base}rendiciones/abc/gastos/xyz").delete().build()).execute().code)
+
+        // 6. TeqGastosRepository: tasasCambio flow (null + non-null -> SafeCollector) y descargarRendicionesDesdeServidor deduplicacion de gasto por rut+folio+monto (linea 696)
+        val dao = FakeTeqGastosDao()
+        val mockRemote = mockk<TeqGastosRemoteDataSource>(relaxed = true)
+        val repo = TeqGastosRepository(dao = dao, teqGastosRemote = mockRemote, networkMonitor = StaticNetworkMonitor(true))
+        assertEquals(GastoValidator.TASA_UF_CLP_DEFAULT, repo.tasasCambio.first().valorUfClp, 0.01)
+        dao.guardarIndicadoresCache(IndicadorCacheEntity(1, 39200.0, 970.0, "2026-12-16", 1700000000000L, "mindicador.cl"))
+        assertEquals(39200.0, repo.tasasCambio.first().valorUfClp, 0.01)
+
+        val localRendId = dao.insertarRendicion(
+            RendicionEntity(
+                tecnicoId = 1,
+                nombreTecnico = "Carlos Muñoz",
+                centroCosto = "CC-104",
+                medioPago = RendicionEntity.MEDIO_FONDO_POR_RENDIR,
+                estado = RendicionEntity.ESTADO_APROBADA,
+                montoTotalClp = 9000.0,
+                syncStatus = RendicionEntity.SYNC_SINCRONIZADO,
+                remoteId = "SRV-REND-50"
+            )
+        ).toInt()
+        dao.insertarGasto(
+            GastoEntity(
+                rendicionId = localRendId,
+                rutProveedor = "76.123.456-7",
+                folioBoleta = "888",
+                fechaGastoMillis = 1000L,
+                categoria = GastoEntity.CAT_ALIMENTACION,
+                moneda = GastoEntity.MONEDA_CLP,
+                montoOriginal = 9000.0,
+                montoConvertidoClp = 9000.0
+            )
+        )
+        coEvery { mockRemote.obtenerRendiciones(any(), any()) } returns ApiResult.Success(
+            listOf(
+                RendicionDto(
+                    id = 50,
+                    remoteId = "SRV-REND-50",
+                    tecnicoId = 1,
+                    nombreTecnico = "Carlos Muñoz",
+                    centroCosto = "CC-104",
+                    medioPago = RendicionEntity.MEDIO_FONDO_POR_RENDIR,
+                    fechaCreacion = 1000L,
+                    montoTotalClp = 9000.0,
+                    estado = RendicionEntity.ESTADO_APROBADA,
+                    gastos = listOf(
+                        GastoDto(
+                            id = 999, // distinto id local -> entra en linea 695-697 rut+folio+monto!
+                            rendicionId = 50,
+                            rutProveedor = "76.123.456-7",
+                            folioBoleta = "888",
+                            fechaGastoMillis = 1000L,
+                            categoria = GastoEntity.CAT_ALIMENTACION,
+                            moneda = GastoEntity.MONEDA_CLP,
+                            montoOriginal = 9000.0,
+                            montoConvertidoClp = 9000.0
+                        )
+                    )
+                )
+            )
+        )
+        assertTrue(repo.descargarRendicionesDesdeServidor() is ApiResult.Success)
+        assertEquals(1, dao.obtenerGastosPorRendicionSync(localRendId).size)
+
+        // 7. UiStates default constructors + todos los getters + linea 116 TecnicoUiState + linea 214 JefaturaVM + linea 281 ApiConfigVM
+        val apiStateDef = ApiConfigUiState()
+        assertNotNull(apiStateDef.backendUrlActiva)
+        val loginStateDef = LoginUiState()
+        assertFalse(loginStateDef.esFormularioValido)
+        assertNotNull(loginStateDef.backendUrlActiva)
+        assertEquals(ApiRuntimeConfig.useMockBackend, loginStateDef.modoMockActivo)
+
+        val opCat = OpcionCatalogoUi(id = 1, tipo = "CATEGORIA_GASTO", codigo = "ALIMENTACION", etiqueta = "Alim", topeMaximoClp = null, subtitulo = "Sub", orden = 2)
+        assertEquals(1, opCat.id)
+        assertEquals("CATEGORIA_GASTO", opCat.tipo)
+        assertEquals("Sub", opCat.subtitulo)
+        assertEquals(2, opCat.orden)
+        val tecStateSinTope = TecnicoUiState(
+            categoriaCodigo = "ALIMENTACION",
+            catalogos = CatalogosFormulario.DEFAULT_OFFLINE.copy(categoriasGasto = listOf(opCat))
+        )
+        assertEquals(GastoValidator.TOPE_ALIMENTACION_CLP, tecStateSinTope.topeCategoriaActivaClp, 0.01)
+        assertFalse(tecStateSinTope.cargandoTasas)
+        assertFalse(tecStateSinTope.capturandoGps)
+        assertFalse(tecStateSinTope.cargandoDireccionGps)
+        assertFalse(tecStateSinTope.isSubmitting)
+        assertFalse(tecStateSinTope.sincronizandoApi)
+        assertFalse(tecStateSinTope.mostrarDialogoNuevaRendicion)
+        assertNull(tecStateSinTope.fechaError)
+
+        val jefStateDef = JefaturaUiState()
+        assertEquals("", jefStateDef.searchQuery)
+        assertEquals("Inicio", jefStateDef.tabActiva)
+        assertFalse(jefStateDef.sincronizandoApi)
+        assertTrue(jefStateDef.isOnline)
+        assertEquals("", jefStateDef.motivoSeleccionadoCodigo)
+        assertFalse(jefStateDef.catalogosDesdeApi)
+
+        val finStateDef = FinanzasUiState()
+        assertFalse(finStateDef.sincronizandoApi)
+        assertTrue(finStateDef.isOnline)
+        assertNull(finStateDef.mensajeExito)
+        assertTrue(finStateDef.categoriasCatalogo.isNotEmpty())
+        assertFalse(finStateDef.catalogosDesdeApi)
+
+        val syncDef = ApiSyncSummary()
+        assertEquals(ApiRuntimeConfig.useMockBackend, syncDef.useMockBackend)
+        assertTrue(SyncEstado.entries.isNotEmpty())
+
+        val jefVm = JefaturaViewModel(repo)
+        jefVm.onTabSelected("OtraPestana")
+        jefVm.alternarFiltroPendientes()
+        jefVm.alternarFiltroPendientes()
+
+        val apiVm = ApiConfigViewModel(repo)
+        apiVm.onBackendUrlInputChange("   ")
+        apiVm.aplicarUrlNgrokYProbar()
+        assertNotNull(apiVm.uiState.value.backendUrlError)
+
+        val tecVm = TecnicoViewModel(repo, 1, "Carlos Muñoz")
+        assertNotNull(tecVm.tasasCambio.value)
+        tecVm.alternarFiltroEditables()
+        tecVm.alternarFiltroEditables()
+        tecVm.configurarTecnicoActivo(1, "", "", "")
+        // Default lambdas de crearNuevaRendicion() y enviarRendicion()
+        tecVm.crearNuevaRendicion()
+        tecVm.onRutChange("76.123.456-7")
+        tecVm.onFolioChange("456789")
+        tecVm.onMontoChange("5000")
+        tecVm.onFotoCapturada("content://foto_ok.jpg")
+        tecVm.enviarRendicion()
+
+        // 8. Cierre de la ultima linea pendiente (SafeCollector.common.kt:108 en Flow.map finito) + getters/ramas finales
+        val finiteDao = mockk<TeqGastosDao>(relaxed = true)
+        every { finiteDao.obtenerIndicadoresCache() } returns flowOf(null)
+        val repoFinite = TeqGastosRepository(dao = finiteDao)
+        var collectedCount = 0
+        repoFinite.tasasCambio.collect { collectedCount++ }
+        assertEquals(1, collectedCount)
+
+        assertTrue(ApiRuntimeConfig.configureBackendEndpoint("https://demo.ngrok-free.dev/api/v1/", disableMockOnSuccess = false))
+        assertNull(GastoValidator.validarTopePorCategoria(GastoEntity.CAT_ALIMENTACION, 1000.0, topeOverrideClp = -5.0))
+        assertNull(CatalogosFormulario.DEFAULT_OFFLINE.obtenerTopeCategoriaClp("NO_EXISTE"))
+
+        val opDesconocida = OpcionCatalogoUi(tipo = "CATEGORIA_GASTO", codigo = "NO_EXISTE", etiqueta = "X", topeMaximoClp = null)
+        val tecStateFallbackTope = TecnicoUiState(
+            categoriaCodigo = "NO_EXISTE",
+            montoTexto = "abc",
+            catalogos = CatalogosFormulario.DEFAULT_OFFLINE.copy(categoriasGasto = listOf(opDesconocida))
+        )
+        assertEquals(0.0, tecStateFallbackTope.montoOriginalNumerico, 0.01)
+        assertEquals(GastoValidator.TOPE_ALIMENTACION_CLP, tecStateFallbackTope.topeCategoriaActivaClp, 0.01)
+        assertNull(tecStateFallbackTope.fotoError)
+
+        assertTrue(apiStateDef.isOnline)
+        assertFalse(apiStateDef.hasActiveJwtSession)
+        assertNull(loginStateDef.origenAutenticacion)
+        assertTrue(loginStateDef.isOnline)
+        assertNull(jefStateDef.gastoInspeccionado)
+        assertTrue(syncDef.isOnline)
+        assertNotNull(syncDef.backendBaseUrl)
+        assertNull(syncDef.ultimaSincronizacionMillis)
+        assertEquals(-36.82, geo1.latitud, 0.001)
+        assertTrue(SyncEstado.PENDIENTE_SYNC.etiqueta.isNotBlank())
+
+        val finVm = FinanzasViewModel(repo)
+        finVm.alternarFiltroPagadas()
+        finVm.alternarFiltroPagadas()
+
+        jefVm.viewModelScope.cancel()
+        apiVm.viewModelScope.cancel()
+        tecVm.viewModelScope.cancel()
+        finVm.viewModelScope.cancel()
     }
 }

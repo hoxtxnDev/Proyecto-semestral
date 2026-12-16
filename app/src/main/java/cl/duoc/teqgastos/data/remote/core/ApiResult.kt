@@ -49,7 +49,7 @@ fun <T> ApiResult<T>.getOrNull(): T? = when (this) {
     is ApiResult.Error -> null
 }
 
-inline fun <T, R> ApiResult<T>.map(transform: (T) -> R): ApiResult<R> = when (this) {
+fun <T, R> ApiResult<T>.map(transform: (T) -> R): ApiResult<R> = when (this) {
     is ApiResult.Success -> ApiResult.Success(
         data = transform(data),
         fromCache = fromCache,
@@ -58,12 +58,12 @@ inline fun <T, R> ApiResult<T>.map(transform: (T) -> R): ApiResult<R> = when (th
     is ApiResult.Error -> this
 }
 
-inline fun <T> ApiResult<T>.onSuccess(action: (ApiResult.Success<T>) -> Unit): ApiResult<T> {
+fun <T> ApiResult<T>.onSuccess(action: (ApiResult.Success<T>) -> Unit): ApiResult<T> {
     if (this is ApiResult.Success) action(this)
     return this
 }
 
-inline fun <T> ApiResult<T>.onError(action: (ApiResult.Error) -> Unit): ApiResult<T> {
+fun <T> ApiResult<T>.onError(action: (ApiResult.Error) -> Unit): ApiResult<T> {
     if (this is ApiResult.Error) action(this)
     return this
 }
