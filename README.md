@@ -2,6 +2,8 @@
 
 Aplicación móvil nativa para **Android (100% Kotlin + Jetpack Compose + Material Design 3)** integrada de extremo a extremo con **Microservicios propios en Spring Boot 3 (Java 17 + JPA + Base de Datos H2 persistente)** —incluyendo **todos los Combo Boxes alimentados desde base de datos vía API REST**— y **APIs REST externas (`mindicador.cl` y `OpenStreetMap Nominatim`)**, con persistencia **Offline-First en Room v2**, **121 pruebas unitarias Android (`JUnit 4 + MockK + MockWebServer`, 99,05% cobertura de líneas y 100% de clases JaCoCo) + 5 suites de pruebas Spring Boot (`mvnw test`)** y **APK de producción firmado digitalmente con llave `.jks`**.
 
+> 🎯 **Acceso rápido para revisión y presentación:** consulta la [**Guía de Presentación y Evidencias Técnicas (`docs/07_GUIA_PRESENTACION_Y_EVIDENCIAS.md`)**](docs/07_GUIA_PRESENTACION_Y_EVIDENCIAS.md) con enlaces directos a todos los Combo Boxes desde API, las pruebas unitarias, el APK firmado y las 4 consolas `h2-console`.
+
 ---
 
 ## 1. 🏷️ Nombre del Proyecto y Contexto de Negocio
@@ -175,3 +177,4 @@ apksigner verify --verbose --print-certs apk-firmado/teqgastos-v1.0-release-sign
 4. 📱 [**`docs/04_ADAPTABILIDAD_ANDROID_IOS_Y_GUIA_TESTING.md`**](docs/04_ADAPTABILIDAD_ANDROID_IOS_Y_GUIA_TESTING.md) — Adaptabilidad Material 3 / Cupertino HIG y pruebas manuales.
 5. 🌐 [**`docs/05_ARQUITECTURA_APIS_Y_MODULOS.md`**](docs/05_ARQUITECTURA_APIS_Y_MODULOS.md) — Contratos REST, serialización Kotlinx y cola `PENDIENTE_SYNC`.
 6. 🔗 [**`docs/06_INSTRUCTIVO_NGROK_MICROSERVICIOS.md`**](docs/06_INSTRUCTIVO_NGROK_MICROSERVICIOS.md) — Guía para exponer el API Gateway `:8080` hacia dispositivos físicos con `ngrok`.
+7. 🎯 [**`docs/07_GUIA_PRESENTACION_Y_EVIDENCIAS.md`**](docs/07_GUIA_PRESENTACION_Y_EVIDENCIAS.md) — Índice rápido de evidencias técnicas: Combo Boxes desde API, 5 suites Spring Boot + 121 tests Android (JaCoCo `99,05%` / `100%`), APK firmado y consolas `h2-console`.
